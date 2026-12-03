@@ -1,0 +1,47 @@
+name: amongus
+version: '${version}'
+main: top.arcmc.amongus.Amongus
+api-version: '26.3'
+load: POSTWORLD
+folia-supported: true
+
+# PacketEvents 是服务端独立插件，必须存在。
+depend:
+  - packetevents
+# TrChat / misidechat 是软依赖；缺失时聊天层自动降级。
+softdepend:
+  - TrChat
+  - maplegrove-misidechat
+
+# JDBC 驱动由 Paper 的库加载器下载。
+libraries:
+  - org.xerial:sqlite-jdbc:3.50.3.0
+  - com.mysql:mysql-connector-j:26.10.0
+
+commands:
+  amongus:
+    description: Among Us 狼人杀玩法
+    usage: /amongus [menu|leave|status|tasks|reload|help|debug]
+    aliases: [au, amg]
+    permission: amongus.play
+
+permissions:
+  amongus.play:
+    description: 允许参与 Among Us
+    default: true
+  amongus.admin:
+    description: Among Us 管理命令
+    default: op
+  amongus.debug:
+    description: Among Us 调试命令
+    default: op
+    children:
+      amongus.admin: true
+  # 这两个节点只能由插件用 PermissionAttachment 临时授予，
+  # 不要通过权限组/LuckPerms 静态授予。
+  amongus.channel.game:
+    description: 临时：对局频道
+    default: false
+  amongus.channel.dead:
+    description: 临时：死者频道
+    default: false

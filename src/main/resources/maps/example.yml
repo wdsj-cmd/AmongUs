@@ -1,0 +1,378 @@
+# ============================================================
+# Among Us 地图配置示例
+#
+# 文件名（不含 .yml）就是地图 ID。
+# 复制此文件为 maps/<你的地图ID>.yml 后修改。
+#
+# region 同时是幽灵（死者）越界检测范围。
+# meeting.trigger-region 只用于判断石头按钮能否主动开会，
+# 不是会议传送目的地；会议传送使用每名玩家开局分到的 spawn-points。
+# ============================================================
+
+# GUI 排序序号，升序；相同序号按文件名排序
+index: 0
+
+# 支持 MiniMessage
+display-name: "<gold>示例地图"
+
+enabled: true # 改成 false 可停用整张地图。
+
+# GUI 图标：小写下划线物品/方块注册名
+icon: grass_block
+
+# 世界名（Bukkit 的 World.getName()）
+world: world
+
+# 普通人的玩家可见距离（格），允许 0 到 128。伪装者多 4 格，设为 0 时双方都不限制。
+# 删除此项可继承主配置 config.yml 的 vision-distance，默认 16 格。
+vision-distance: 16
+
+# 地图范围，同时作为幽灵越界检测范围。pos1 和 pos2 是两个对角，格式为 [x, y, z]。
+region:
+  pos1: [0, 0, 0]
+  pos2: [100, 80, 100]
+
+min-players: 3  # 开局人数下限，和 config.yml 的全局下限取较大值。
+max-players: 15 # 本地图人数上限，入场点数量至少要达到该值。
+
+# 每条记录用 [x, y, z, yaw, pitch]，最后两项是水平朝向和俯仰角。
+# yaw 为 0 时朝南（+Z），90 朝西，180 朝北，-90 朝东。
+# pitch 为 0 时平视，正值向下看，负值向上看。游戏内可按 F3 查看角度。
+# 至少提供 max-players 个入场点。会议传送也使用玩家开局分到的点。
+spawn-points:
+  - [10.5, 64, 10.5, 0, 0]
+  - [20.5, 64, 10.5, 0, 0]
+  - [30.5, 64, 10.5, 0, 0]
+  - [40.5, 64, 10.5, 0, 0]
+  - [50.5, 64, 10.5, 0, 0]
+  - [60.5, 64, 10.5, 0, 0]
+  - [70.5, 64, 10.5, 0, 0]
+  - [80.5, 64, 10.5, 0, 0]
+  - [90.5, 64, 10.5, 0, 0]
+  - [10.5, 64, 90.5, 180, 0]
+  - [20.5, 64, 90.5, 180, 0]
+  - [30.5, 64, 90.5, 180, 0]
+  - [40.5, 64, 90.5, 180, 0]
+  - [50.5, 64, 90.5, 180, 0]
+  - [60.5, 64, 90.5, 180, 0]
+
+meeting:
+  # 在这个范围内右键会议按钮可尝试主动开会。
+  # 开会时，存活玩家会传送到各自开局分到的入场点。
+  trigger-region:
+    pos1: [45, 60, 45]
+    pos2: [55, 70, 55]
+
+# 死者（旁观）站在任务点完成任务的读条秒数。
+# 不写或写 0 时使用 config.yml 的 dead-task.stand-seconds。
+dead-task:
+  stand-seconds: 10
+
+tasks:
+  # 每个候选公共任务每局抽一次，填 0 到 100 的整数百分比。落空的名额用普通任务补齐。
+  common-chance: 50
+  # 数据下载/上传每步读条秒数（地图级覆盖；不写或 0 时用 config.yml）
+  data-transfer-seconds: 10
+  # 扫描任务读条秒数（地图级；任务点自己的 wait-seconds 优先）
+  scan-seconds: 8
+  # 检验样本读条秒数（地图级；任务点自己的 wait-seconds 优先）
+  sample-seconds: 5
+
+  points:
+    # id 必须唯一
+    # type: password / wires / sequence / data_transfer
+    #       swipe / manifold / shields / sample / divert / scan / asteroid
+    #       heading / course / waste / refuel
+    # category: common / short / long
+    # area 会显示在任务列表与方向指引中
+    # location 用 [x, y, z] 指定玩家要交互的任务点，建议放在 region 内。
+    # display-name 是任务列表和指引中显示的任务名，area 是地图上的区域名。
+    # 用 next-point 连接长任务的多个步骤，值是下一步的 id。
+    # 被引用的任务点用作后续步骤，最后一步省略 next-point。任务链最多 16 段，且不能成环。
+    # data_transfer、scan、sample 可在单个任务点加 wait-seconds 覆盖地图默认时间。
+    - id: common_wires
+      type: wires
+      category: common
+      area: "餐厅"
+      location: [20, 64, 50]
+      display-name: "公共维修"
+
+    - id: password_1
+      type: password
+      category: short
+      area: "电力室"
+      location: [20, 64, 80]
+      display-name: "输入密码"
+
+    - id: wires_1
+      type: wires
+      category: short
+      area: "餐厅"
+      location: [80, 64, 80]
+      display-name: "修理电线"
+
+    - id: sequence_1
+      type: sequence
+      category: short
+      area: "储藏室"
+      location: [80, 64, 20]
+      display-name: "按序校准"
+
+    # 三步长任务示例。download_a 指向 upload_b，upload_b 指向 archive_c。
+    - id: download_a
+      type: data_transfer
+      category: long
+      area: "控制室"
+      location: [30, 64, 70]
+      display-name: "下载数据"
+      next-point: upload_b
+      # 可选：单独覆盖这个点的读条秒数；优先于 tasks.data-transfer-seconds
+      # wait-seconds: 12
+
+    - id: upload_b
+      type: data_transfer
+      category: long
+      area: "仓库"
+      location: [70, 64, 30]
+      display-name: "上传数据"
+      next-point: archive_c
+
+    - id: archive_c
+      type: data_transfer
+      category: long
+      area: "档案室"
+      location: [50, 64, 40]
+      display-name: "归档数据"
+
+    # ---------------- 新增任务类型示例 ----------------
+
+    - id: swipe_1
+      type: swipe
+      category: short
+      area: "餐厅"
+      location: [15, 64, 15]
+      display-name: "刷卡验证"
+
+    - id: manifold_1
+      type: manifold
+      category: short
+      area: "电力室"
+      location: [25, 64, 15]
+      display-name: "解锁舱门"
+
+    - id: shields_1
+      type: shields
+      category: short
+      area: "护盾室"
+      location: [35, 64, 15]
+      display-name: "启动护盾"
+
+    - id: sample_1
+      type: sample
+      category: short
+      area: "医疗室"
+      location: [45, 64, 15]
+      display-name: "检验样本"
+      # wait-seconds: 8        # 可选，优先级高于地图 sample-seconds
+
+    - id: divert_a
+      type: divert
+      category: long
+      area: "配电室"
+      location: [55, 64, 15]
+      display-name: "打开配电开关"
+      next-point: divert_b
+
+    - id: divert_b
+      type: divert
+      category: long
+      area: "仓库"
+      location: [65, 64, 15]
+      display-name: "接通电力"
+
+    - id: scan_1
+      type: scan
+      category: short
+      area: "医疗室"
+      location: [75, 64, 15]
+      display-name: "提交扫描"
+      # wait-seconds: 8        # 可选，不写则用地图 scan-seconds
+
+    - id: asteroid_1
+      type: asteroid
+      category: short
+      area: "武器室"
+      location: [30, 64, 40]
+      display-name: "击落陨石"
+      # 爆炸特效位置，可写多条，每次点击轮流播放
+      explosions:
+        - [20, 64, 40]
+        - [60, 64, 60]
+
+    # 航向和航线为短任务，垃圾处理与引擎补给借助 next-point 串成两步。
+    # 排放废料、交付燃料时的粒子在最后一步的 location 播放，受房间任务可视化开关控制。
+    - id: heading_nav
+      type: heading
+      category: short
+      area: "导航室"
+      location: [78, 64, 45]
+      display-name: "校准航向"
+
+    - id: course_nav
+      type: course
+      category: short
+      area: "导航室"
+      location: [78, 64, 38]
+      display-name: "规划航线"
+
+    - id: waste_sort
+      type: waste
+      category: long
+      area: "餐厅"
+      location: [57, 64, 19]
+      display-name: "分类打包垃圾"
+      next-point: waste_eject
+
+    - id: waste_eject
+      type: waste
+      category: long
+      area: "仓库"
+      location: [62, 64, 79]
+      display-name: "泄压并排放垃圾"
+
+    - id: refuel_load
+      type: refuel
+      category: long
+      area: "仓库"
+      location: [66, 64, 73]
+      display-name: "准备燃料补给"
+      next-point: refuel_deliver
+
+    - id: refuel_deliver
+      type: refuel
+      category: long
+      area: "上引擎室"
+      location: [31, 64, 58]
+      display-name: "给引擎输送燃料"
+
+# ============================================================
+# 破坏菜单与修复终端
+# - location 用 [x, y, z] 整数坐标，终端可以放在地面方块正上方。
+# - 设施被破坏后，右键发光终端或其正下方的地板，打开修复界面。
+# - 所有门区和终端都要放在 region 内，坐标不能重叠。
+# - 设施的 enabled 默认为 true，可在对应区段设置 enabled: false。
+# ============================================================
+sabotage:
+  # 每个物理门区的中心分别播放。id 支持原版和资源包音效，volume 为 0 时静音。
+  door-close-sound:
+    id: minecraft:block.iron_door.close
+    volume: 1.0
+  # 门全部开启后才可启动灯光、反应堆、氧气或通信破坏。
+  # 四种设施从故障解除时开始共享冷却，单位秒。省略时为 30，设为 0 关闭共享冷却。
+  facility-cooldown-seconds: 30
+  # 灯光、反应堆、氧气或通信破坏开始时，向本局玩家播放一次提示音。
+  emergency-sound:
+    # 用原版音效 ID，或填写资源包 sounds.json 中定义的自定义 ID（如 "amongus:alerts.emergency"）。
+    # 自定义音效需要玩家加载对应资源包。
+    id: "minecraft:entity.ender_dragon.growl"
+    # 音量允许小数。1.0 为原音量，0 为静音，默认 0.85。
+    volume: 0.85
+  # 每条记录对应菜单里的一个开关，id 在本地图的开关列表中必须唯一。
+  # 从 pos1 开始连续两两配对，pos1/pos2 是第一扇门，pos3/pos4 是第二扇门，后面以此类推。
+  # 每对是一个门区的两个对角，包含两端。把门区放在通道开口处。
+  # 同组门共用 material 和 duration-seconds，到时一起打开，组内门区合计最多 128 格。
+  # material 使用实心方块 ID，省略时默认 iron_block。
+  # duration-seconds 使用 1 至 3600 的整数秒，省略时默认 10 秒。
+  # duration-seconds 控制关门持续时间。cooldown-seconds 从门重新打开时开始计时。
+  # 同一开关控制的门共用冷却。省略时为 15 秒，设为 0 可在开门后立即再次关门。
+  # 反应堆、氧气或通信故障期间暂停新的关门操作。
+  doors:
+    - id: cafeteria
+      display-name: "餐厅双门"
+      pos1: [48, 64, 33]
+      pos2: [51, 66, 33]
+      pos3: [55, 64, 33]
+      pos4: [58, 66, 33]
+      material: iron_block
+      duration-seconds: 10
+      cooldown-seconds: 15
+    - id: storage
+      display-name: "仓库通道"
+      pos1: [64, 64, 49]
+      pos2: [64, 66, 52]
+      material: iron_block
+      duration-seconds: 12
+      cooldown-seconds: 20
+  # 存活船员会获得黑暗和失明。右键电力室终端，将五个开关全部打开即可恢复照明。
+  lights:
+    display-name: "电力室"
+    location: [80, 64, 43]
+  # 配两个修复终端，由两名存活玩家分别按住。关闭界面会释放该玩家的按钮。
+  # 倒计时归零时伪装者获胜。归零前成功报告尸体并开启会议会解除故障。
+  reactor:
+    countdown-seconds: 30
+    stations:
+      - display-name: "反应堆北侧终端"
+        location: [26, 64, 34]
+      - display-name: "反应堆南侧终端"
+        location: [26, 64, 47]
+  # 配两个密码终端，各输对一次即可恢复供氧。一人可以先后完成两处。
+  # 倒计时归零时伪装者获胜。归零前成功报告尸体并开启会议会解除故障。
+  oxygen:
+    countdown-seconds: 45
+    stations:
+      - display-name: "供氧西侧终端"
+        location: [41, 64, 75]
+      - display-name: "供氧东侧终端"
+        location: [60, 64, 75]
+  # 通信故障会隐藏任务指引。按偏高或偏低提示调准三段信号，再点击同步。
+  communications:
+    display-name: "通信室"
+    location: [76, 64, 70]
+
+# ============================================================
+# 伪装者管道
+#
+# - display-name：管道显示名称（支持 MiniMessage，不写则显示 id）
+# - id 必须在本地图的管道点中唯一。
+# - location：管道入口坐标
+# - links：相连的管道 id，会自动双向补全（A 写 B，B 也能回 A）
+# - 只有存活的伪装者能看到入口高亮；进入后原地冻结、对其他人隐身
+# - 进入后：快捷栏从左到右排列退出铁门和可用的切换物品。
+# ============================================================
+# 监控台和摄像头只在对局中使用。摄像头按下面的顺序循环，可增删列表项。
+cameras:
+  # 监控台的 [x, y, z]。靠近后右键监控台或它下方的方块。
+  console: [28.5, 64, 48.5]
+  points:
+    # id 在本地图内唯一。room 会显示在切换物品的名称里。
+    # location 为 [x, y, z, yaw, pitch]。Y 是镜头高度，pitch 为正时俯视。
+    # 如要单独移动末影之眼，可在该镜头加 model-location: [x, y, z]。
+    - id: cafeteria
+      room: "餐厅"
+      location: [53.5, 68, 56.5, 145, 22]
+    - id: storage
+      room: "仓库"
+      location: [67.5, 68, 67.5, 55, 25]
+    - id: navigation
+      room: "导航室"
+      location: [82.5, 68, 45.5, 90, 20]
+
+vents:
+  # 门板和右键判定相对于 location 的偏移 [x, y, z]，单位为格，支持小数和负数。
+  # 单个入口可设置自己的 offset，完全覆盖这里的默认值。location 仍是传送坐标。
+  offset: [0, 0, 0]
+  points:
+    - id: vent_cafeteria
+      display-name: "餐厅管道"
+      location: [15, 64, 50]
+      # offset: [0.5, 0, 0.5] # 可选。整数 X/Z 各加 0.5 可对齐方块中心。
+      links: [vent_electrical]
+    - id: vent_electrical
+      display-name: "电力室管道"
+      location: [50, 64, 50]
+      links: [vent_cafeteria, vent_storage]
+    - id: vent_storage
+      display-name: "仓库管道"
+      location: [85, 64, 50]
+      links: [vent_electrical]

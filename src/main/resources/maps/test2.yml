@@ -1,0 +1,373 @@
+# test2：按任务类型分组的地图配置示例。
+# 文件名（不含 .yml）就是地图 ID。
+# 与 test.yml 共用同一测试场地和坐标，请分开开局。
+index: 1 # 菜单按 index 从小到大排地图，相同则按地图 ID 排序。
+display-name: "<gold>测试地图 2" # 菜单显示名，支持 MiniMessage。
+enabled: true # 改成 false 可停用整张地图。
+icon: grass_block  #图标
+world: world  #所属世界
+
+# 可选房间悬浮字。坐标可在地图区域外，例如大厅或房间入口。
+# world 省略时使用上面的所属世界。text 省略时显示房间名，支持 MiniMessage。
+room-label:
+  location: [1005.5, 103, 1005.5]
+  # text: "<gold>测试地图 2"
+
+# 普通人的玩家可见距离（格），允许 0 到 128。伪装者多 4 格，设为 0 时双方都不限制。
+# 删除此项可继承主配置 config.yml 的 vision-distance，默认 16 格。
+vision-distance: 16
+
+# pos1 和 pos2 是地图区域的两个对角，坐标格式为 [x, y, z]。
+region:   #地图区域范围
+  pos1: [1000, 95, 1000]  #第一个点
+  pos2: [1060, 115, 1060] #第二个点
+
+# 开局人数下限取本地图和 config.yml 的 min-players 中较大的值。
+min-players: 3   #最少开启人数
+max-players: 15  #最多玩家上限
+
+# 每条记录用 [x, y, z, yaw, pitch]，最后两项是水平朝向和俯仰角。
+# yaw 为 0 时朝南（+Z），90 朝西，180 朝北，-90 朝东。
+# pitch 为 0 时平视，正值向下看，负值向上看。游戏内可按 F3 查看角度。
+# 至少提供 max-players 个入场点，避免满员时缺少出生位置。
+spawn-points:   #入场位置
+  - [1005.5, 100, 1005.5, 0, 0]
+  - [1010.5, 100, 1005.5, 0, 0]
+  - [1020.5, 100, 1005.5, 0, 0]
+  - [1030.5, 100, 1005.5, 0, 0]
+  - [1040.5, 100, 1005.5, 0, 0]
+  - [1050.5, 100, 1005.5, 0, 0]
+  - [1055.5, 100, 1005.5, 0, 0]
+  - [1055.5, 100, 1020.5, 0, 0]
+  - [1055.5, 100, 1030.5, 0, 0]
+  - [1055.5, 100, 1040.5, 0, 0]
+  - [1055.5, 100, 1055.5, 180, 0]
+  - [1045.5, 100, 1055.5, 180, 0]
+  - [1035.5, 100, 1055.5, 180, 0]
+  - [1025.5, 100, 1055.5, 180, 0]
+  - [1015.5, 100, 1055.5, 180, 0]
+
+meeting: #可主动触发会议的区域
+  # 在这个范围内右键会议按钮可尝试主动开会。
+  # 开会时，存活玩家会传送到各自开局分到的入场点。
+  trigger-region:
+    pos1: [1025, 100, 1025]
+    pos2: [1035, 106, 1035]
+
+# 死者（旁观）做任务时需要站立的秒数（地图级覆盖）
+# 省略 stand-seconds 或填 0 时，使用 config.yml 的 dead-task.stand-seconds。
+dead-task:
+  stand-seconds: 35
+
+tasks:
+  # 每个候选公共任务每局抽一次，填 0 到 100 的整数百分比。落空的名额用普通任务补齐。
+  common-chance: 50
+  # 数据下载/上传每步读条秒数（地图级覆盖；不写则用 config.yml）
+  data-transfer-seconds: 10
+  # 扫描任务读条秒数（任务点自己的 wait-seconds 优先）
+  scan-seconds: 8
+  # 检验样本读条秒数（任务点自己的 wait-seconds 优先）
+  sample-seconds: 5
+
+  points:
+    # 外层 type 是任务类型；内层 points 列出该类型的所有任务点。
+    # 内层每个任务点用 - id 开头，id 在整张地图内唯一。也可以使用数字 ID。
+    # location 为 [x, y, z]，area 是区域名，display-name 是显示名称。
+    # category 为 common（公共）、short（短）或 long（长），省略时为 short。
+    # next-point 填下一步的 id，可指向同组、其他组或旧写法中的任务点。
+    # 长任务末段省略 next-point。最多 16 段，不能成环。
+    # 可在同一个 tasks.points 列表中保留旧式的 - id / type 单点条目。
+    # 下载、扫描、检验样本可加 wait-seconds；陨石可用 explosions 配特效坐标。
+    - type: wires
+      points:
+        - id: common_wires
+          area: "餐厅" #房间名称
+          location: [1010, 100, 1030] #任务位置
+          category: common  #属于什么任务，公共/短任务/长任务， common/short/long
+          display-name: "公共维修" #显示名称
+
+        - id: wires_1
+          area: "餐厅"
+          location: [1040, 100, 1010]
+          category: short
+          display-name: "修理电线"
+
+    - type: password
+      points:
+        - id: password_1
+          area: "电力室"
+          location: [1020, 100, 1010]
+          category: short
+          display-name: "输入密码"
+
+    - type: sequence
+      points:
+        - id: sequence_1
+          area: "储藏室"
+          location: [1010, 100, 1050]
+          category: short
+          display-name: "按序校准"
+
+    - type: data_transfer
+      points:
+        - id: download_a
+          area: "控制室"
+          location: [1050, 100, 1050]
+          category: long
+          display-name: "下载数据"
+          next-point: upload_b
+
+        - id: upload_b
+          area: "仓库"
+          location: [1030, 100, 1050]
+          category: long
+          display-name: "上传数据"
+          next-point: archive_c
+
+        - id: archive_c
+          area: "档案室"
+          location: [1015, 100, 1040]
+          category: long
+          display-name: "归档数据"
+
+    - type: swipe
+      points:
+        - id: swipe_1
+          area: "餐厅"
+          location: [1005, 100, 1015]
+          category: short
+          display-name: "刷卡验证"
+
+    - type: manifold
+      points:
+        - id: manifold_1
+          area: "电力室"
+          location: [1015, 100, 1015]
+          category: short
+          display-name: "解锁舱门"
+
+    - type: shields
+      points:
+        - id: shields_1
+          area: "护盾室"
+          location: [1025, 100, 1015]
+          category: short
+          display-name: "启动护盾"
+
+    - type: sample
+      points:
+        - id: sample_1
+          area: "医疗室"
+          location: [1035, 100, 1015]
+          category: short
+          display-name: "检验样本"
+          # wait-seconds: 8        # 可选，优先级高于地图 sample-seconds
+
+    - type: divert
+      points:
+        - id: divert_a
+          area: "配电室"
+          location: [1045, 100, 1015]
+          category: long
+          display-name: "打开配电开关"
+          next-point: divert_b
+
+        - id: divert_b
+          area: "仓库"
+          location: [1055, 100, 1015]
+          category: long
+          display-name: "接通电力"
+
+    - type: scan
+      points:
+        - id: scan_1
+          area: "医疗室"
+          location: [1005, 100, 1040]
+          category: short
+          display-name: "提交扫描"
+          # wait-seconds: 8        # 可选，不写则用地图 scan-seconds
+
+    - type: asteroid
+      points:
+        - id: asteroid_1
+          area: "武器室"
+          location: [1035, 100, 1025]
+          category: short
+          display-name: "击落陨石"
+          # 爆炸特效位置，可写多条，每次点击轮流播放
+          explosions:
+            - [1005, 100, 1035]
+            - [1055, 100, 1045]
+
+    - type: heading
+      points:
+        - id: heading_nav
+          area: "导航室"
+          location: [1011, 100, 1006]
+          category: short
+          display-name: "校准航向"
+
+    - type: course
+      points:
+        - id: course_nav
+          area: "导航室"
+          location: [1017, 100, 1006]
+          category: short
+          display-name: "规划航线"
+
+    - type: waste
+      points:
+        - id: waste_sort
+          area: "餐厅"
+          location: [1026, 100, 1011]
+          category: long
+          display-name: "分类打包垃圾"
+          next-point: waste_eject
+
+        - id: waste_eject
+          area: "仓库"
+          location: [1049, 100, 1041]
+          category: long
+          display-name: "泄压并排放垃圾"
+
+    - type: refuel
+      points:
+        - id: refuel_load
+          area: "仓库"
+          location: [1049, 100, 1036]
+          category: long
+          display-name: "准备燃料补给"
+          next-point: refuel_deliver
+
+        - id: refuel_deliver
+          area: "上引擎室"
+          location: [1023, 100, 1044]
+          category: long
+          display-name: "给引擎输送燃料"
+
+# ============================================================
+# 测试地图破坏点
+# - location 用 [x, y, z] 整数坐标。测试区地板在 y=99，终端放在其上方 y=100。
+# - 设施被破坏后，右键发光终端或其正下方的地板，打开修复界面。
+# - 复制到其他地图时，把所有门区和终端放进该地图的 region，且坐标不要重叠。
+# - 设施可以用 enabled: false 单独关闭。删掉一条 doors 记录就会移除对应的关门选项。
+# ============================================================
+sabotage:
+  # 每个物理门区的中心分别播放。id 支持原版和资源包音效，volume 为 0 时静音。
+  door-close-sound:
+    id: minecraft:block.iron_door.close
+    volume: 1.0
+  # 门全部开启后才可启动灯光、反应堆、氧气或通信破坏。
+  # 四种设施从故障解除时开始共享冷却，单位秒。省略时为 30，设为 0 关闭共享冷却。
+  facility-cooldown-seconds: 30
+  # 灯光、反应堆、氧气或通信破坏开始时，向本局玩家播放一次提示音。
+  emergency-sound:
+    # 用原版音效 ID，或填写资源包 sounds.json 中定义的自定义 ID（如 "amongus:alerts.emergency"）。
+    # 自定义音效需要玩家加载对应资源包。
+    id: "minecraft:entity.ender_dragon.growl"
+    # 音量允许小数。1.0 为原音量，0 为静音，默认 0.85。
+    volume: 0.85
+  # 每条记录对应菜单里的一个开关，id 在本地图的开关列表中必须唯一。
+  # 从 pos1 开始连续两两配对，pos1/pos2 是第一扇门，pos3/pos4 是第二扇门，后面以此类推。
+  # 每对是一个门区的两个对角，包含两端。把门区放在通道开口处。
+  # 同组门共用 material 和 duration-seconds，到时一起打开，组内门区合计最多 128 格。
+  # material 使用实心方块 ID，省略时默认 iron_block。
+  # duration-seconds 使用 1 至 3600 的整数秒，省略时默认 10 秒。
+  # 测试时可分别走向两扇门，也可穿过中间的空隙。
+  # cooldown-seconds 从门打开时开始计时，同一开关共用，默认 15 秒。设为 0 可立即再次关门。
+  # 反应堆、氧气或通信故障期间暂停新的关门操作。
+  doors:
+    - id: cafeteria
+      display-name: "餐厅双门"
+      pos1: [1028, 100, 1020]
+      pos2: [1031, 102, 1020]
+      pos3: [1037, 100, 1020]
+      pos4: [1040, 102, 1020]
+      material: iron_block
+      duration-seconds: 10
+      cooldown-seconds: 15
+    - id: storage
+      display-name: "仓库通道"
+      pos1: [1042, 100, 1030]
+      pos2: [1042, 102, 1033]
+      material: iron_block
+      duration-seconds: 12
+      cooldown-seconds: 20
+  # 灯光故障会让存活船员获得黑暗和失明。
+  # 电力室只有一处。打开界面中的全部五个开关即可恢复照明。
+  lights:
+    enabled: true
+    display-name: "电力室修灯终端"
+    location: [1051, 100, 1030]
+  # 两名存活玩家各操作一处。先按下的人保持界面开启，关闭界面会释放按钮。
+  # 倒计时归零时伪装者获胜。归零前成功报告尸体并开启会议会解除故障。
+  reactor:
+    enabled: true
+    countdown-seconds: 30
+    stations:
+      - display-name: "反应堆北侧终端"
+        location: [1010, 100, 1024]
+      - display-name: "反应堆南侧终端"
+        location: [1010, 100, 1036]
+  # 两处各有自己的四位密码，每处分别输对一次即可。一人可以先后完成两处。
+  # 倒计时归零时伪装者获胜。归零前成功报告尸体并开启会议会解除故障。
+  oxygen:
+    enabled: true
+    countdown-seconds: 45
+    stations:
+      - display-name: "供氧西侧终端"
+        location: [1020, 100, 1051]
+      - display-name: "供氧东侧终端"
+        location: [1040, 100, 1051]
+  # 通信故障会隐藏任务指引。按偏高或偏低提示调准三段信号，再点击同步。
+  communications:
+    enabled: true
+    display-name: "通信室同步终端"
+    location: [1048, 100, 1044]
+
+# 监控台和摄像头只在对局中使用。摄像头按下面的顺序循环，可增删列表项。
+cameras:
+  # 监控台的 [x, y, z]。靠近后右键监控台或它下方的方块。
+  console: [1020.5, 100, 1020.5]
+  points:
+    # id 在本地图内唯一。room 会显示在切换物品的名称里。
+    # location 为 [x, y, z, yaw, pitch]。Y 是镜头高度，pitch 为正时俯视。
+    # 如要单独移动末影之眼，可在该镜头加 model-location: [x, y, z]。
+    - id: cafeteria
+      room: "餐厅"
+      location: [1030.5, 104, 1040.5, 160, 20]
+    - id: storage
+      room: "仓库"
+      location: [1047.5, 104, 1030.5, 85, 22]
+    - id: engine
+      room: "引擎室"
+      location: [1050.5, 104, 1020.5, 45, 24]
+
+# ============================================================
+# 伪装者管道
+#
+# - display-name：管道显示名称（支持 MiniMessage，不写则显示 id）
+# - id 必须在本地图的管道点中唯一。
+# - location：管道入口坐标
+# - links：相连的管道 id，会自动双向补全（A 写 B，B 也能回 A）
+# - 只有存活的伪装者能看到入口高亮；进入后原地冻结、对其他人隐身
+# - 进入后：快捷栏从左到右排列退出铁门和可用的切换物品。
+# ============================================================
+vents:
+  points:
+    - id: vent_cafeteria
+      display-name: "餐厅管道"
+      location: [1025, 100, 1005]
+      links: [vent_reactor, vent_electrical]
+    - id: vent_reactor
+      display-name: "反应堆管道"
+      location: [1005, 100, 1025]
+      links: [vent_cafeteria]
+    - id: vent_electrical
+      display-name: "电力室管道"
+      location: [1055, 100, 1035]
+      links: [vent_cafeteria, vent_storage]
+    - id: vent_storage
+      display-name: "仓库管道"
+      location: [1035, 100, 1055]
+      links: [vent_electrical]

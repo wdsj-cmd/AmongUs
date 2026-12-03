@@ -1,0 +1,820 @@
+# ============================================================
+# Among Us 主配置
+#
+# 地图配置不在这里！
+# 每张地图一个文件，放在 plugins/AmongUs/maps/<地图ID>.yml
+# 文件名（去掉 .yml）就是地图 ID。
+# ============================================================
+
+# 开始对局的最低人数（地图自己的 min-players 也会参与取较大值）
+min-players: 3
+
+# 对局内普通人的玩家可见距离（格），伪装者多 4 格。0 表示双方都不限制。
+# 每张地图可在自己的配置文件中用 vision-distance 覆盖此值。
+# 超过距离的玩家不会发给客户端，避免小地图/雷达模组跨房间显示玩家位置。
+vision-distance: 16
+
+# Xaero 小地图服务端限制（只对遵守协议的 Xaero 客户端有效）：
+#   OFF          不限制
+#   FAIR_PLAY    关闭实体雷达和洞穴模式（小地图上看不到玩家实体）
+#   FULL_DISABLE 完全隐藏小地图
+xaero-mode: FAIR_PLAY
+
+# 开局过场（失明 + 黑暗 + 冻结）的秒数
+start-countdown-seconds: 10
+
+# 房间等待倒计时（秒）：排队人数达到最低人数后开始，默认 10 分钟
+waiting-countdown-seconds: 600
+# 倒计时归零时是否自动开局；false 则显示“等待房主开始”
+waiting-auto-start: true
+# 对局中玩家退出后等待重连的宽限秒数；超时后检测剩余在线人数是否仍达到最小人数
+disconnect-grace-seconds: 30
+
+# 开局成功传送到入场点时播放，每名玩家每局一次。
+# id 支持原版和资源包音效，volume 设为 0 可静音。
+game-entry-sound:
+  id: minecraft:block.note_block.chime
+  volume: 1.0
+
+# 伪装者进入管道时只向该玩家播放。id 支持原版和资源包音效，volume 设为 0 可静音。
+vent-entry-sound:
+  id: minecraft:block.iron_trapdoor.open
+  volume: 1.0
+
+# 伪装者主动钻出管道时只向该玩家播放。id 支持原版和资源包音效，volume 设为 0 可静音。
+vent-exit-sound:
+  id: minecraft:block.iron_trapdoor.close
+  volume: 1.0
+
+# 自定义任务没有单独配置时使用这个打开菜单音效。
+task-menu-open-sound:
+  id: minecraft:item.book.page_turn
+  volume: 1.0
+
+# 按任务类型 ID 配置打开菜单音效，只向打开菜单的玩家播放。
+# id 支持原版和资源包音效，volume 设为 0 可关闭该任务的打开菜单音效。
+# 扫描和数据传输直接读条，没有任务菜单。
+task-menu-open-sounds:
+  password: # 输入密码
+    id: minecraft:block.stone_button.click_on
+    volume: 0.65
+  wires: # 修理电线
+    id: minecraft:block.redstone_torch.burnout
+    volume: 0.55
+  sequence: # 记忆序列
+    id: minecraft:block.note_block.hat
+    volume: 0.65
+  swipe: # 刷卡
+    id: minecraft:item.brush.brushing.generic
+    volume: 0.65
+  manifold: # 启动反应堆歧管
+    id: minecraft:block.lever.click
+    volume: 0.65
+  shields: # 启动护盾
+    id: minecraft:item.shield.block
+    volume: 0.55
+  sample: # 检验样本
+    id: minecraft:block.brewing_stand.brew
+    volume: 0.55
+  divert: # 转移电力
+    id: minecraft:block.copper_bulb.turn_on
+    volume: 0.6
+  asteroid: # 清理陨石
+    id: minecraft:item.crossbow.loading_end
+    volume: 0.65
+  heading: # 校准航向
+    id: minecraft:item.lodestone_compass.lock
+    volume: 0.6
+  course: # 绘制航线
+    id: minecraft:ui.cartography_table.take_result
+    volume: 0.65
+  waste: # 清理或排放垃圾
+    id: minecraft:block.composter.fill
+    volume: 0.65
+  refuel: # 补充燃料
+    id: minecraft:item.bucket.empty
+    volume: 0.6
+  clean_vent: # 清理管道
+    id: minecraft:block.iron_trapdoor.open
+    volume: 0.55
+
+# 打开伪装者的破坏菜单时，只向打开菜单的玩家播放。volume 设为 0 可静音。
+sabotage-menu-open-sound:
+  id: minecraft:item.book.page_turn
+  volume: 1.0
+
+# 报告尸体或主动会议成功开始时，播放给本局所有在线参与者。
+# id 支持原版和资源包音效，例如 minecraft:block.anvil.use。音量设为 0 可静音。
+meeting-start-sound:
+  id: minecraft:block.anvil.use
+  volume: 1.0
+
+# 正常结算后按阵营播放。id 支持原版和资源包音效，音量设为 0 可单独静音。
+game-end-sounds:
+  win:
+    id: minecraft:entity.player.levelup
+    volume: 1.0
+  lose:
+    id: minecraft:entity.villager.no
+    volume: 1.0
+
+# 对局记录、玩家记录、物品快照保留天数
+match-record-retention-days: 30
+
+match:
+  # 对局内的命令黑名单，存活玩家和死者均受限。排队和大厅阶段不拦截。
+  # 按完整命令名匹配，忽略斜杠、大小写、命名空间及参数。别名请分别列出。
+  # 写成 [] 或删除 blocked-commands 可关闭此列表。
+  blocked-commands:
+    - tp
+    - teleport
+    - tpa
+    - tpahere
+    - tpaccept
+    - tpdeny
+    - tphere
+    - tppos
+    - home
+    - sethome
+    - spawn
+    - back
+    - warp
+
+# 玩家掉线后保留对局身份的时间（秒）。期间重进会恢复状态。
+reconnect-grace-seconds: 60
+
+# 更换房主投票时长（秒）
+host-vote-duration-seconds: 30
+
+# ---------------- 越界保护 ----------------
+ghost-guard:
+  # 检测周期（tick）
+  interval-ticks: 10
+  # 死者（旁观）越界自动拉回
+  dead: true
+  # 存活玩家越界自动拉回
+  # 注意：这只是兜底；正常情况下先由个人世界边界阻挡/提示。
+  alive: true
+
+# 个人世界边界（per-player world border）
+# 只发给“对局中”的玩家，不影响非对局玩家看到的世界边界。
+# 边界本身是客户端视觉/警告，真正的越界拉回由 ghost-guard 负责。
+world-border:
+  enabled: true
+  # 客户端红色警告距离（格）
+  warning-distance: 3.0
+  # 是否也给死者（旁观）显示
+  show-dead: true
+
+# ---------------- 任务提示 ----------------
+highlight:
+  # GLOW / PARTICLE / BOTH / NONE
+  mode: GLOW
+  # ActionBar 指引超过这个距离才显示
+  distance: 8.0
+  # 可选：任务点粒子光柱
+  particle-beam: false
+
+scoreboard:
+  enabled: true
+
+actionbar-guide:
+  enabled: true
+
+# 死者做任务方式：AUTO / GUI / STAND
+# AUTO = 旁观模式使用 STAND，存活使用 GUI
+dead-task:
+  mode: AUTO
+  # STAND 模式需要靠近任务点站立的秒数（地图配置可覆盖）
+  stand-seconds: 10
+
+tasks:
+  # 长任务“下载/上传”每步需要的秒数
+  data-transfer-seconds: 5
+
+# ---------------- 聊天 / 死者频道 ----------------
+chat:
+  # AUTO / TRCHAT：TrChat 联动及频道可用时使用，其他情况由本插件投递
+  # PLAIN：始终由本插件投递
+  mode: AUTO
+  game-channel: AmongUsGame
+  dead-channel: AmongUsDead
+  game-permission: amongus.channel.game
+  dead-permission: amongus.channel.dead
+
+  # 对局内活人的聊天只发给同一局玩家
+  alive-scope-only: true
+  # 活人仅在会议期间可聊天（默认关闭）
+  alive-only-in-meeting: false
+  # 活人与死者频道始终隔离，旧版 dead-can-see-alive-chat 不再生效。
+
+  # 对局内玩家禁止使用的频道切换命令
+  block-channel-commands:
+    - channel
+    - chatchannel
+    - trchannel
+    - normal
+    - global
+    - all
+    - shout
+    - staff
+
+  # 死者禁止使用的命令（私聊/广播类）。TrChat 私聊事件还会再拦一层。
+  dead-blocked-commands:
+    - msg
+    - message
+    - tell
+    - talk
+    - m
+    - whisper
+    - w
+    - reply
+    - r
+    - me
+    - say
+    - broadcast
+    - mail
+
+  # 允许死者与同局死者私聊
+  allow-dead-to-dead-private: true
+
+  # 启动时检查 misidechat 白名单，若包含死者频道则告警
+  misidechat-guard: true
+
+# ---------------- 数据库 ----------------
+database:
+  # sqlite 或 mysql，切换后重启服务端。
+  type: sqlite
+  file: amongus.db
+  mysql:
+    host: "127.0.0.1"
+    port: 3306
+    # 先创建数据库，每个服务器使用独立的数据库。
+    database: "amongus"
+    username: "amongus"
+    password: ""
+    # REQUIRED 要求加密。已有受信任证书时可使用 VERIFY_IDENTITY。
+    ssl-mode: "REQUIRED"
+
+# ---------------- 房间默认设置 ----------------
+# 这些值也是“恢复默认”使用的值。
+defaults:
+  room:
+    # 玩家奔跑速度（MOVEMENT_SPEED 基础值，原版 0.1）
+    move-speed: 0.13
+    # 伪装者击杀范围（格）
+    kill-range: 2.5
+    # 击杀冷却（秒）
+    kill-cooldown: 25
+    # 会议时长（秒）
+    meeting-duration: 30
+    # 会议启动冷却（秒）
+    meeting-startup-cooldown: 15
+    # 每人每局可主动召开会议的次数（0~9）。0 关闭主动会议，报告尸体照常开会。
+    emergency-meeting-limit: 1
+    # 开启时在投票进度提示中显示投票去向。
+    public-vote-targets: false
+    # 伪装者人数上限（1~3）
+    impostor-max: 1
+    # 公共 / 短 / 长任务数（各自独立，不限制总数；实际数量受地图任务点数量限制）
+    task-common: 1
+    task-short: 2
+    task-long: 1
+    # 任务进度条更新模式：ALWAYS / MEETING / NEVER
+    progress-mode: ALWAYS
+    # 死者是否可继续做任务
+    dead-tasks: true
+    # 死者任务方式：true=站桩自动等待读秒；false=临时冒险模式手动做 GUI 任务
+    dead-task-auto: true
+    # 任务可视化：控制扫描、护盾、陨石、垃圾排放和引擎补给等对局内特效。
+    task-visual: true
+    # 特殊职业的默认人数上限（0~99）与每个名额的抽取概率（0~100）。
+    # 人数或概率为 0 时停用该职业。未分配到特殊职业的席位由本阵营基础职业补齐。
+    roles:
+      loudmouth:
+        count: 1
+        probability: 50
+
+# ---------------- 文本（MiniMessage） ----------------
+prefix: "<dark_gray>[<red><bold>AU</bold><dark_gray>] <gray>"
+
+messages:
+  match:
+    command-blocked: "<red>你不能在对局中使用此命令。"
+  menu:
+    title: "<dark_gray>Among Us <gray>地图与排队"
+    previous-page: "<yellow>上一页"
+    next-page: "<yellow>下一页"
+    page-number: "<gray>第 {page}/{pages} 页"
+    queued-here: "<gold>你正在这张地图排队"
+    match-here: "<light_purple>对局进行中"
+    selected: "<green>已选中此地图"
+    click-select: "<gray>点击选中此地图"
+    running: "<light_purple>游戏中：{count}"
+    queue-count: "<yellow>排队中：{count}"
+    host: "<gold>房主：<yellow>{player}"
+    not-enough: "<red>人数不足"
+    start-now: "<gold>点击立即开始"
+    no-maps: "<red>没有可用的地图，请检查 plugins/AmongUs/maps"
+    enqueue: "<green>开始排队"
+    enqueue-lore: "<yellow>点击在选中的地图排队"
+    leave: "<red>离开/取消"
+    leave-lore: "<yellow>取消排队或离开对局"
+    settings: "<gold>房间设置"
+    settings-lore: "<gray>仅房主、排队阶段可修改"
+    settings-locked: "<red>对局开始后锁定"
+    settings-pending: "<yellow>房间设置将在阶段 2 实现。"
+    help: "<gold>帮助"
+    status: "<aqua>状态"
+    status-lore: "<gray>查看当前房间状态"
+  queue:
+    joined: "<gold>{player}</gold> <green>加入了 <white>{map}</white> 的排队（当前 <white>{count}</white> 人）。"
+    joined-self: "<green>你已加入 <white>{map}</white> 的排队（当前 <white>{count}</white> 人）。"
+    bossbar-countdown: "<yellow>等待开始</yellow> <dark_gray>·</dark_gray> <white>{map}</white> <dark_gray>·</dark_gray> <yellow>{count}</yellow> 人 <dark_gray>·</dark_gray> <red>{time}</red>"
+    bossbar-waiting: "<gray>等待玩家加入</gray> <dark_gray>·</dark_gray> <white>{map}</white> <dark_gray>·</dark_gray> <yellow>{count}/{min}</yellow> 人"
+    bossbar-ready: "<green>等待房主开始</green> <dark_gray>·</dark_gray> <white>{map}</white> <dark_gray>·</dark_gray> <yellow>{count}</yellow> 人"
+    left: "<yellow>已退出排队。"
+    full: "<red>该地图排队人数已满。"
+    already: "<yellow>你已经在这张地图排队。"
+    not-in: "<gray>你当前不在任何排队中。"
+    map-locked: "<red>该地图对局进行中，暂时不能排队。"
+    no-selection: "<red>请先点击一张地图选中它。"
+    already-in-match: "<red>你正在对局中，不能排队。"
+    settings-header: "<gold>当前房间设置："
+    settings-speed: "<gray>▸ 奔跑速度 <white>{speed}</white>　击杀范围 <white>{range}</white>　击杀冷却 <white>{cooldown}s</white>"
+    settings-meeting: "<gray>▸ 会议时长 <white>{meeting}s</white>　启动冷却 <white>{startup}s</white>　伪装者上限 <white>{impostors}</white>"
+    settings-emergency-limit: "<gray>▸ 主动会议次数 <white>{count}</white> 次 / 人 / 局（0 为关闭）"
+    settings-vote-targets: "<gray>▸ 公开投票去向 <white>{status}</white>"
+    settings-tasks: "<gray>▸ 任务：公共 <white>{common}</white>　短 <white>{short}</white>　长 <white>{long}</white>"
+    settings-extra: "<gray>▸ 进度条 <white>{progress}</white>　死者任务 <white>{dead}</white>　任务可视化 <white>{visual}</white>"
+  select:
+    ok: "<green>已选中地图 <white>{map}</white>。"
+  settings:
+    title: "<dark_gray>房间设置"
+    not-in-room: "<red>你不在任何房间中。"
+    only-host: "<red>只有房主可以修改房间设置。"
+    locked: "<red>对局开始后设置锁定。"
+    updated: "<green>设置已更新。"
+    changed-broadcast: "<gray>{player} 调整了房间设置：<white>{setting}</white> → <white>{value}</white>"
+    changed-reset: "<gray>{player} 将房间设置恢复为默认。"
+    reset: "<green>已恢复默认设置。"
+    back: "<yellow>返回选图菜单"
+    close: "<red>关闭"
+    reset-button: "<red>恢复默认"
+    reset-lore: "<gray>把房主偏好重置为 config.yml 默认值"
+    roles: "<gold>职业设置"
+    role-settings-lore: "<gray>调整各阵营特殊职业的人数上限和抽取概率"
+    roles-title: "<dark_gray>职业设置"
+    role-faction: "<gray>阵营：<white>{faction}"
+    role-base: "<gray>基础职业，自动补齐本阵营剩余席位。"
+    role-count: "<gray>每局人数上限：<white>{value}"
+    role-probability: "<gray>每个名额的抽取概率：<white>{value}%"
+    role-count-label: "<gray>人数"
+    role-probability-label: "<gray>概率"
+    role-edit-count: "<yellow>左键 +1 人，右键 -1 人，按住 Shift 一次调整 10 人。"
+    role-edit-probability: "<yellow>左键 +1%，右键 -1%，按住 Shift 一次调整 10%。"
+    role-allocation-note: "<gold>分配规则"
+    role-allocation-help:
+      - "<gray>每个名额单独抽取。人数或概率设为 0 可停用职业。"
+      - "<gray>特殊职业分配受所在阵营的实际人数限制。"
+    role-back: "<yellow>返回房间设置"
+    role-previous: "<yellow>上一页"
+    role-next: "<yellow>下一页"
+    changed-role: "<gray>{player} 调整了职业 <white>{role}</white>：最多 <white>{count}</white> 人，每个名额 <white>{probability}%</white>。"
+    item:
+      move-speed: "<gold>奔跑速度"
+      kill-range: "<gold>击杀范围"
+      kill-cooldown: "<gold>击杀冷却"
+      meeting-duration: "<gold>会议时长"
+      meeting-startup-cooldown: "<gold>会议启动冷却"
+      emergency-meeting-limit: "<gold>主动会议次数"
+      public-vote-targets: "<gold>公开投票去向"
+      impostor-max: "<gold>伪装者人数上限"
+      task-common: "<gold>公共任务数"
+      task-short: "<gold>短任务数"
+      task-long: "<gold>长任务数"
+      progress-mode: "<gold>进度条模式"
+      dead-tasks: "<gold>死者做任务"
+      dead-task-auto: "<gold>死者任务方式"
+      task-visual: "<aqua>任务可视化"
+    lore:
+      current: "<gray>当前：<white>{value}"
+      adjust: "<yellow>左键 + / 右键 -（Shift 加速）：<white>{extra}"
+      emergency-meeting-limit: "<gray>每人每局 0–9 次。设为 0 时只能报告尸体开会。"
+      emergency-meeting-adjust: "<yellow>左键 +1 / 右键 -1"
+      public-vote-targets-on: "<green>开启（公开投票去向）"
+      public-vote-targets-off: "<gray>关闭（仅公布谁已投票）"
+      public-vote-targets-toggle: "<yellow>点击切换"
+      dead-tasks-on: "<green>允许"
+      dead-tasks-off: "<red>禁止"
+      dead-task-auto-on: "<green>自动等待读秒"
+      dead-task-auto-off: "<red>手动 GUI（临时冒险）"
+      task-visual-on: "<green>开启（扫描 / 护盾 / 陨石 / 垃圾排放 / 引擎补给）"
+      task-visual-off: "<red>关闭"
+    progress:
+      always: "ALWAYS"
+      meeting: "MEETING"
+      never: "NEVER"
+  freeze:
+    command-blocked: "<red>当前阶段无法执行命令。"
+  host:
+    assigned: "<gold>{player} <gray>成为房主。"
+    changed: "<gold>房主已变更为 <yellow>{player}<gold>。"
+    settings-changed: "<gold>房间设置已切换为 <yellow>{player}</yellow> <gold>的偏好。"
+    not-host: "<red>只有房主可以执行此操作。"
+    vote-started: "<yellow>{player} 发起投票，提议 {target} 成为房主。{seconds} 秒内使用 <white>/amongus vote yes|no</white>。"
+    vote-cast: "<gray>当前投票：同意 <green>{yes}</green> / 反对 <red>{no}</red>。"
+    vote-passed: "<green>投票通过，新的房主是 <yellow>{player}<green>。"
+    vote-failed: "<red>投票未通过，房主不变。"
+    vote-active: "<red>已有进行中的房主投票。"
+    vote-host-cannot: "<red>房主不能发起更换自己的投票。"
+    vote-target-not-queued: "<red>目标玩家不在排队中。"
+    vote-target-is-host: "<red>目标已经是房主。"
+    vote-not-queued: "<red>你不在排队中，不能参与投票。"
+    vote-none: "<gray>当前没有房主投票。"
+    vote-cancelled: "<gray>房主投票已取消。"
+    vote-usage: "<red>用法：/amongus votehost <玩家> 或 /amongus vote <yes|no>"
+  start:
+    not-ready: "<red>人数不足，至少需要 {min} 人。"
+    pending: "<yellow>阶段 2 将实现开局流程。"
+    launching: "<green>正在开始对局..."
+    busy: "<red>对局已经在进行中，或无法开始。"
+    no-players: "<red>没有在线玩家可以开始对局。"
+    world-missing: "<red>地图 {map} 的世界未加载。"
+    spawn-missing: "<red>入场点不足：需要 {players} 个，只有 {spawns} 个。"
+    task-clamped: "<yellow>任务点不足，已自动降低本次对局的任务数。"
+    common-replacement-shortage: "<yellow>普通任务点不足，部分公共任务名额无法补齐。"
+    teleport-failed: "<red>传送到入场点失败，将留在当前位置。"
+    title: "<gold>准备开始"
+    subtitle: "<gray>过场结束后正式开始"
+    impostor-count: "<gray>本局 <red>{count}</red> 名伪装者"
+    role-subtitle: "<gray>查看聊天栏中的身份说明"
+    role-impostor: "<red>你是伪装者！<gray>击杀所有普通人，或让伪装者人数不少于存活普通人。"
+    role-crewmate: "<aqua>你是普通人。<gray>完成任务，或通过会议放逐所有伪装者。"
+    special-role: "<gray>你的职业是 <gold>{role}</gold>，属于 <white>{faction}</white> 阵营。"
+    teammates: "<red>你的伪装者队友：<white>{players}"
+    countdown: "<yellow>对局将在 <white>{seconds}</white> 秒后开始"
+    go: "<green>对局开始！"
+    go-title: "<green>对局开始"
+    error: "<red>开局失败，已恢复房间状态。请重试或查看控制台。"
+    item:
+      meeting: "<gold>主动会议"
+      meeting-lore: "<gray>在会议区域右键"
+      meeting-uses-lore: "<gray>剩余主动会议次数 <white>{count}</white> 次"
+      meeting-vote-lore: "<gray>会议期间右键可打开投票界面"
+      kill: "<red>击杀"
+      kill-lore: "<gray>右键击杀范围内最近的目标"
+  game:
+    roles-revealed: "<gold>===== 本局身份 ====="
+    roles-revealed-line: "<gray>• <white>{player}</white>  {role}"
+    none: "<gray>当前没有进行中的对局。"
+    in-progress: "<light_purple>地图 {map} 对局进行中。"
+    force-ended: "<yellow>对局已被强制结束。"
+    player-left: "<gray>{player} 离开了对局。"
+    quit-grace: "<gray>{player} 已退出对局，<white>{seconds}</white> 秒内未重连将检测剩余人数。"
+    not-enough-players: "<red>退出宽限结束，在线人数不足（<white>{online}/{min}</white>），对局结束。"
+    left: "<yellow>你已离开对局。"
+    crew-win: "<green><bold>普通人胜利！</bold>"
+    impostor-win: "<red><bold>伪装者胜利！</bold>"
+    tasks-win: "<green><bold>所有任务完成，普通人胜利！</bold>"
+  kill:
+    cooldown: "<red>击杀冷却中：<white>{seconds}</white> 秒"
+    no-target: "<red>范围内没有可击杀目标（<white>{range}</white> 格）。"
+    success: "<green>已击杀 <white>{player}</white>。"
+  death:
+    killed: "<red>你被击杀了。<gray>你现在是旁观者。"
+    killer: "<gray>击杀你的是 <white>{killer}</white>。"
+  chat:
+    dead-format: "<dark_gray>[<gray>死者<dark_gray>] <white>{player}</white><gray>: "
+    alive-format: "<white>{player}</white><gray>: "
+    alive-meeting-only: "<red>当前设置要求会议期间才能发言。"
+    command-blocked: "<red>对局中不能切换聊天频道。"
+    dead-command-blocked: "<red>死者不能使用该命令。"
+    dead-channel-only: "<red>死者只能在死者频道发言。"
+    game-channel-only: "<red>对局内只能在对局频道发言。"
+    dead-private-blocked: "<red>死者只能与同局死者私聊。"
+    private-blocked: "<red>对局内只能与同局玩家私聊。"
+    reconnected: "<yellow>你已重新连接对局。"
+  task:
+    assigned: "<green>你获得了 <white>{count}</white> 个任务。"
+    impostor-none: "<gray>你是伪装者，不需要完成任务。"
+    impostor-fake: "<gray>你是伪装者：获得 <white>{count}</white> 个<white>假任务</white>用于伪装，不计入任务进度。"
+    completed: "<green>任务完成：<white>{name}</white> <gray>（{done}/{total}）"
+    fake-completed: "<gray>任务完成：<white>{name}</white>（伪装任务）"
+    step-complete: "<green>步骤完成：<white>{name}</white><gray>，前往 <white>{area}</white>。"
+    already-complete: "<gray>该任务已完成。"
+    not-here: "<red>这不是当前任务点。"
+    reach-failed: "<red>距离校验不通过，请靠近任务点后再试。"
+    dead-cannot: "<red>房间设置禁用了死者做任务。"
+    hold-progress: "<aqua>{name}<gray>：<white>{seconds}</white> 秒"
+    hold-cancelled: "<red>离开任务点，进度取消。"
+    guide: "<aqua>{arrow} <gray>[{area}] {name} <white>{distance}m"
+    list-empty: "<gray>你当前没有任务。"
+    list-header: "<gold>===== 任务列表 ====="
+    list-line: "<gray>{status} <white>[{area}] {name}</white> <gray>({step})"
+    bossbar: "<aqua>任务进度 <white>{done}/{total}</white> <gray>({percent}%)"
+    password:
+      title: "<dark_gray>输入密码"
+      code: "<gray>密码：<yellow>{code}"
+      input: "<gray>已输入：<yellow>{input}"
+      clear: "<red>清除"
+      submit: "<green>提交"
+      wrong: "<red>密码错误。"
+      digit: "<yellow>点击输入 {digit}"
+    wires:
+      title: "<dark_gray>连接电线"
+      left: "<gray>左侧：<white>{color}"
+      right: "<gray>右侧：<white>{color}"
+      matched: "<green>已连接"
+      mismatch: "<red>颜色不匹配。"
+    sequence:
+      title: "<dark_gray>按序点击"
+      wrong: "<red>顺序错误，重新开始。"
+      done: "<green>✔"
+    swipe:
+      title: "<dark_gray>刷卡验证"
+      info: "<gray>当指针进入<green>绿色区域</green>时点击确认。"
+      pointer: "<yellow>身份证"
+      confirm: "<green>刷卡确认"
+      fail: "<red>刷卡时机不对，再试一次。"
+    manifold:
+      title: "<dark_gray>解锁舱门"
+      wrong: "<red>顺序错误，从头开始。"
+      done: "<green>✔"
+    shields:
+      title: "<dark_gray>护盾系统"
+      lit: "<green>节点 {node}：已点亮"
+      unlit: "<red>节点 {node}：未点亮"
+      toggle: "<gray>点击切换自身与相邻节点"
+    sample:
+      title: "<dark_gray>检验样本"
+      info: "<gray>点击开始后可以关闭界面离开，倒计时会显示在侧边栏；完成后回来找异常样本。"
+      start: "<yellow>开始检验"
+      scanning: "<aqua>检验中：<white>{seconds}</white> 秒"
+      ready: "<green>检验完成，点击异常样本。"
+      wrong: "<red>样本错误，需要重新检验。"
+      sample: "<gray>样本 <white>{index}</white>"
+    asteroid:
+      title: "<dark_gray>击落陨石"
+      rock: "<gray>陨石"
+      progress: "<gray>已击落 <white>{hits}</white>/<white>{target}</white>"
+    divert:
+      title: "<dark_gray>配电控制"
+      step1: "<gray>打开两个开关，为这个房间配电。"
+      step2: "<gray>电力已就绪，点击接通。"
+      switch-on: "<green>开关：已打开"
+      switch-off: "<red>开关：已关闭"
+      connect: "<green>接通电源"
+    heading:
+      title: "<dark_aqua>校准航向"
+      info: "<gray>用箭头把两个仪表的读数调到目标，再点击确认。"
+      heading: "<aqua>偏航角"
+      pitch: "<aqua>俯仰角"
+      reading: "<gray>当前 <white>{current}°</white> · 目标 <white>{target}°"
+      heading-left: "<yellow>左转 15°"
+      heading-right: "<yellow>右转 15°"
+      pitch-down: "<yellow>降低俯仰角 15°"
+      pitch-up: "<yellow>提高俯仰角 15°"
+      confirm: "<green>锁定航向"
+      not-aligned: "<red>两个仪表都对准目标后才能锁定。"
+    course:
+      title: "<dark_aqua>规划航线"
+      info: "<gray>点击相邻的浅蓝格，绕开红格，到达磁石。"
+      current: "<aqua>飞船当前航点"
+      destination: "<green>目的地"
+      blocked: "<red>禁航区"
+      reachable: "<aqua>可移动至此"
+      space: "<gray>航道"
+      invalid-step: "<red>只能移动到相邻的安全航点。"
+    waste:
+      title: "<dark_green>垃圾处理"
+      sort-info: "<gray>点击废料，再投进对应的料箱。"
+      select: "<gray>点击选中"
+      selected: "<yellow>已选中，点击料箱投放"
+      recycle: "<aqua>回收箱 · 纸、玻璃瓶、铁粒"
+      residual: "<gold>废弃箱 · 腐肉、蜘蛛眼、毒马铃薯"
+      seal: "<green>封好废料箱"
+      sort-first: "<red>请先把台面上的废料全部分类。"
+      wrong-bin: "<red>这种废料要放进另一个箱子。"
+      vent-info: "<gray>点击泄压阀降到 0，再打开排放口。"
+      valve: "<yellow>泄压 · 当前压力 {pressure}/{max}"
+      eject: "<green>打开排放口"
+      vent-first: "<red>先把压力降到 0，再打开排放口。"
+    clean-vent:
+      title: "<dark_gray>清理管道"
+      instructions: "<yellow>点击取出管道里的全部杂物。"
+      debris: "<gold>点击取出杂物"
+      progress: "<gray>已清理 <white>{cleared}</white>/<white>{total}</white>"
+    refuel:
+      title: "<dark_red>引擎补给"
+      pressure-info: "<gray>把补给罐压力调到 {min}–{max}%，然后封罐。"
+      delivery-info: "<gray>向引擎输送燃料，清空补给罐后确认交付。"
+      level: "<aqua>罐内读数 {level}%"
+      pump: "<yellow>加压 25%"
+      bleed: "<yellow>泄压 10%"
+      seal: "<green>封罐并带往引擎"
+      transfer: "<yellow>输送一批燃料"
+      connect: "<green>确认引擎交付"
+      pressure-invalid: "<red>压力需要在 {min}–{max}% 之间。"
+      transfer-first: "<red>请先把补给罐里的燃料全部输送到引擎。"
+  camera:
+    exit: "<red>退出监控"
+    previous: "<aqua>上一个监控 · <white>{room}"
+    next: "<aqua>下一个监控 · <white>{room}"
+    controls: "<gray>选中后右键使用。"
+    viewing: "<aqua>当前 {room} <gray>｜选中后右键 <white>1</white> 退出 · <white>2</white> {previous} · <white>3</white> {next}"
+    viewing-one-switch: "<aqua>当前 {room} <gray>｜选中后右键 <white>1</white> 退出 · <white>2</white> {next}"
+    viewing-exit-only: "<aqua>当前 {room} <gray>｜右键第 <white>1</white> 格铁门退出"
+    exited: "<gray>已退出监控。"
+    unavailable: "<red>无法连接到摄像头。"
+    return-failed: "<red>暂时无法返回监控台，请再次右键退出铁门。"
+    body-killed: "<red>你在监控台旁的身体被击杀了！"
+    communications-down: "<red>通讯中断，监控已离线。"
+  vent:
+    not-allowed: "<red>只有存活且处于对局中的伪装者可以使用管道。"
+    entered: "<dark_green>你进入了管道。<gray>铁门离开，弩和箭切换管道。"
+    exited: "<green>你离开了管道。"
+    travel: "<dark_green>管道移动到 <white>{vent}</white>。"
+    no-target: "<red>这个管道没有相连的出口。"
+    item-prev: "<gold>前往上一个管道：<white>{vent}"
+    item-prev-lore: "<gray>左键/右键：前往名称显示的管道"
+    item-next: "<gold>前往下一个管道：<white>{vent}"
+    item-next-lore: "<gray>左键/右键：前往名称显示的管道"
+    item-exit: "<gold>离开管道"
+    item-exit-lore: "<gray>左键/右键：从当前管道离开"
+  sabotage:
+    item: "<red>破坏菜单"
+    item-lore: "<gray>右键选择关门或要破坏的设施"
+    meeting-blocked: "<red>设施正在故障，修复后才能主动召开会议。"
+    repaired: "<green>{facility}已修复。"
+    oxygen-already: "<green>这个供氧终端已恢复，请前往另一处。"
+    oxygen-wrong: "<red>密码错误，请重新输入。"
+    oxygen-one: "<yellow>{station}已恢复，还需要恢复另一处。"
+    impostor-win-reactor: "<red>反应堆熔毁，伪装者胜利！"
+    impostor-win-oxygen: "<red>氧气耗尽，伪装者胜利！"
+    label:
+      lights: "灯光"
+      reactor: "反应堆"
+      oxygen: "供氧系统"
+      communications: "通信系统"
+    facility:
+      lights: "<red>切断灯光"
+      reactor: "<red>破坏反应堆"
+      oxygen: "<red>切断氧气"
+      communications: "<red>干扰通信"
+    started:
+      lights: "<red>灯光已切断！<gray>前往 {places} 修复。"
+      reactor: "<red>反应堆故障！<gray>两名玩家分别前往 {places}，同时保持按钮已按住。"
+      oxygen: "<red>供氧中断！<gray>前往 {places}，分别输入终端密码。"
+      communications: "<red>通信故障！<gray>前往 {places} 校准三段信号，恢复任务指引。"
+    sidebar:
+      doors: "<red>⚠ 区域封锁 ×{count} · {seconds}s"
+      lights: "<red>⚠ 修复灯光"
+      reactor: "<red>⚠ 反应堆熔毁 {seconds}s"
+      oxygen: "<red>⚠ 恢复氧气 {done}/2 · {seconds}s"
+      communications: "<red>⚠ 恢复通信"
+    gui:
+      menu: "<dark_red>破坏菜单"
+      lights: "<dark_red>修复灯光 · 打开全部开关"
+      reactor: "<dark_red>反应堆控制台"
+      oxygen: "<dark_red>氧气密码终端"
+      communications: "<dark_red>通信控制台"
+      facility-busy: "<gray>已有设施故障，请等待修复。"
+      facility-doors-closed: "<red>区域正在封锁，全部门将在 {seconds} 秒内开启。"
+      facility-cooldown: "<yellow>设施破坏共享冷却，还需 {seconds} 秒。"
+      door: "<yellow>关门 · {door}"
+      door-open: "<gray>点击封锁 {seconds} 秒"
+      door-closed: "<gray>已封锁，{seconds} 秒后自动开启"
+      door-cooldown: "<yellow>冷却中，还需 {seconds} 秒"
+      door-blocked: "<red>反应堆、氧气或通信故障期间无法关门"
+      light-enabled: "<green>开关 {switch} 已打开"
+      light-disabled: "<red>开关 {switch} 已关闭"
+      reactor-press: "<yellow>点击按住 · 保持界面开启"
+      reactor-wait: "<green>已按住 · 等待另一名玩家"
+      reactor-occupied: "<red>这个按钮已有玩家按住"
+      oxygen-code: "<yellow>终端密码 · {code}"
+      oxygen-input: "<white>已输入 · {input}"
+      oxygen-clear: "<red>清空输入"
+      communications-increase: "<green>调高信号 {band} 一档"
+      communications-decrease: "<red>调低信号 {band} 一档"
+      communications-channel: "<white>信号 {band} · 当前档位 <aqua>{level}"
+      communications-low: "<aqua>信号偏低，请调高"
+      communications-high: "<gold>信号偏高，请调低"
+      communications-aligned: "<green>已校准"
+      communications-incomplete: "<yellow>请先校准全部三段信号"
+      communications-sync: "<green>三段信号已校准 · 点击同步"
+
+  meeting:
+    pending: "<yellow>会议系统将在阶段 4 实现。"
+    not-now: "<red>当前不能召开会议。"
+    dead-cannot-report: "<red>死者不能报告尸体。"
+    started-report: "<red>{player} 报告了 {victim} 的尸体！"
+    started-report-unknown: "<red>{player} 报告了尸体！"
+    started-emergency: "<yellow>{player} 召开了紧急会议！"
+    emergency-corpses: "<red>场上发现 <white>{count}</white> 名未报告的死者：<white>{victims}</white>"
+    other-corpses: "<red>场上还有 <white>{count}</white> 名未报告的死者：<white>{victims}</white>"
+    countdown: "<yellow>会议剩余 <white>{seconds}</white> 秒"
+    button-hint: "<yellow>会议已开始：右键背包中的<white>石头按钮</white>可重新打开投票界面。"
+    vote-title: "<dark_red>会议投票"
+    vote-item-lore: "<gray>点击投票"
+    vote-targets-public: "<yellow>本次会议会公开投票去向。"
+    vote-progress: "<white>{player}</white><gray> 已投票（{voted}/{total}）"
+    vote-progress-public: "<white>{player}</white><gray> 投给了 <white>{target}</white><gray>（{voted}/{total}）"
+    vote-progress-public-skip: "<white>{player}</white><gray> 选择跳过（{voted}/{total}）"
+    vote-locked: "<red>你已经投过票了，本次会议不能改票。"
+    skip: "<gray>跳过投票"
+    skip-lore: "<gray>不投给任何人"
+    close: "<gray>关闭"
+    voted: "<green>你投给了 <white>{target}</white>。"
+    voted-skip: "<gray>你选择了跳过。"
+    vote-invalid: "<red>无效的投票目标。"
+    not-voter: "<red>你不是本次会议的存活玩家，不能投票。"
+    cooldown: "<red>会议启动冷却中：<white>{seconds}</white> 秒"
+    outside-region: "<red>必须在会议区域内才能召开紧急会议。"
+    emergency-disabled: "<red>本局已关闭主动会议。"
+    emergency-limit-reached: "<red>你的本局主动会议次数已用完。"
+    emergency-remaining: "<gray>你本局还能主动召开 <white>{count}</white> 次会议。"
+    results-header: "<gold>===== 投票结果 ====="
+    result-count: "<gray>{player}: <white>{count}</white> 票"
+    result-skip-count: "<gray>跳过: <white>{count}</white> 票"
+    result-tie: "<gray>平票，无人被放逐。"
+    result-skip: "<gray>跳过票最多，无人被放逐。"
+    result-none: "<gray>没有人被投票，无人被放逐。"
+    ejected: "<red>{player} 被放逐。身份：<white>{role}</white>"
+    result-impostors-remaining: "<gray>剩余伪装者：<red>{count}</red> 人。"
+    ejected-victim: "<red>你被投票放逐了。<gray>你现在是旁观者。"
+    ended: "<green>会议结束，返回游戏。"
+  debug:
+    no-permission: "<red>你没有权限使用调试命令。"
+    usage: "<gray>用法：/amongus debug <status|list|release|reload|forcestart|forceend|join|leave|menu>"
+    reloaded: "<green>配置与地图已重载：<white>{maps}</white> 张地图，<white>{rooms}</white> 个房间。"
+    reload-blocked: "<red>有对局正在进行，无法重载地图配置。请先强制结束。"
+    released: "<green>已释放地图 <white>{map}</white> 的占用。"
+    not-found: "<red>找不到地图：{map}"
+    status-header: "<gold>===== Among Us 状态 ====="
+    status-room: "<gray>{map} <dark_gray>|</dark_gray> 阶段 <white>{state}</white> <dark_gray>|</dark_gray> 排队 <white>{queued}</white> <dark_gray>|</dark_gray> 房主 <white>{host}</white>"
+    status-maps: "<gray>已加载地图：<white>{maps}"
+    force-start-pending: "<yellow>阶段 2 才会实现强制开局；当前只完成阶段 1。"
+    force-start: "<green>已强制开始 {count} 场对局。"
+    force-start-none: "<yellow>没有可强制开始的对局（需要有人排队）。"
+    force-end-none: "<gray>没有进行中的对局。"
+    force-end: "<green>已强制结束 {count} 场对局。"
+    player-not-found: "<red>玩家不在线：{player}"
+    join-result: "<green>{player} -> {map}: {result}"
+    left: "<yellow>{player} 已退出排队（removed={removed}）。"
+    menu-opened: "<green>已为 {player} 打开选图菜单。"
+    players-header: "<gold>===== {map} / {state} 玩家 ====="
+    player-line: "<gray>{player} <dark_gray>|</dark_gray> {role} <dark_gray>|</dark_gray> dead={dead} offline={offline} <dark_gray>|</dark_gray> {gamemode} <dark_gray>|</dark_gray> spawn={spawn} <dark_gray>|</dark_gray> 7={slot7} 8={slot8} frozen={frozen}"
+    setting-invalid: "<red>用法：/amongus debug setting <玩家> <键> <值>"
+    setting-ok: "<green>已更新 {player} 的房间设置：<gray>{settings}"
+    settings-line: "<gray>{map} / {state}: <white>{settings}"
+    gui-usage: "<red>用法：/amongus debug gui <玩家> <settings|roles>"
+    gui-opened: "<green>已尝试为 {player} 打开 {type} GUI。"
+    player-info: "<gray>{player} <dark_gray>|</dark_gray> {gamemode} <dark_gray>|</dark_gray> {world} {pos} <dark_gray>|</dark_gray> speed={speed} <dark_gray>|</dark_gray> 7={slot7} 8={slot8} <dark_gray>|</dark_gray> match={match}"
+    kill-result: "<green>{player} 的击杀结果：<white>{result}"
+    corpse-count: "<gray>地图 {map} 当前尸体数：<white>{count}"
+    visibility-line: "<gray>{viewer} canSee({dead}) = <white>{value}"
+    meeting-result: "<green>{player} 会议触发，当前阶段：<white>{result}"
+    vote-result: "<green>{player} 投票 {target}：<white>{result}"
+    task-complete: "<green>已为 {player} 完成任务：<white>{task}"
+    task-reset: "<green>已重置 {player} 的任务。"
+    tasks-header: "<gold>===== {player} 任务（{done}/{total}）====="
+    task-line: "<gray>{status} <white>{id}</white> [{area}] {name} ({step}) @{pos} fake={fake}"
+    task-open: "<green>{player} 打开任务：<white>{result}"
+    task-click: "<green>模拟点击 {player} 的任务 GUI 槽位 {slot}"
+    task-click-none: "<gray>{player} 当前没有打开任务 GUI"
+    task-info: "<gray>{player} 的任务 GUI：<white>{info}"
+    resetplayer:
+      result: "<green>已重置玩家 <white>{player}</white> 的状态。"
+      player: "<yellow>你的对局状态已被管理员重置。</yellow>"
+    role-usage: "<gray>用法：/amongus debug role <玩家> <职业 ID>"
+    role-ok: "<green>已将 <white>{player}</white> 的身份改为 <white>{role}</white>。"
+    role-not-in-match: "<red>{player} 不在进行中的对局里。"
+    chat-info: "<gray>{player} 聊天：<white>{info}"
+    chat-guard: "<gray>{player} 命令 <white>{command}</white> 被拦截=<white>{blocked}"
+    chan-join: "<gray>{player} 加入频道 {channel}：<white>{joined}"
+    chat-deliver: "<green>已模拟 {player} 的 {kind} 消息投递（查看控制台 recipients）。"
+    dead-timer: "<green>已刷新 {player} 的死者任务计时器。"
+    entities: "<gray>当前虚拟实体数：<white>{count}"
+  command:
+    player-only: "<red>该子命令只能由玩家执行。"
+    unknown: "<red>未知子命令：{arg}"
+    help:
+      - "<gold>Among Us 命令："
+      - "<yellow>/amongus <gray>- 打开选图菜单"
+      - "<yellow>/amongus leave <gray>- 取消排队 / 离开对局"
+      - "<yellow>/amongus votehost <玩家> <gray>- 发起更换房主投票"
+      - "<yellow>/amongus vote <yes|no> <gray>- 投票"
+      - "<yellow>/amongus status <gray>- 查看当前房间状态"
+      - "<yellow>/amongus tasks <gray>- 查看任务列表（阶段 5）"
+      - "<yellow>/amongus reload <gray>- 重载配置、消息与地图（管理员）"
+      - "<yellow>/amongus debug ... <gray>- 管理员调试"
+    tasks-pending: "<yellow>任务系统将在阶段 5 实现。"
+    reload-no-permission: "<red>你没有权限重载插件配置。"
+    reload-usage: "<gray>用法：/amongus reload [all|config|maps]"
+    reloaded-config: "<green>已重载 config.yml 与消息。"
+    reloaded-maps: "<green>已重载 <white>{maps}</white> 张地图（<white>{rooms}</white> 个房间），排队玩家已保留。"
+    reload-maps-blocked: "<red>有对局正在进行：已刷新配置与消息，地图未重载（结束后再执行一次即可）。"
+  map:
+    world-missing: "<red>地图 {map} 的世界不存在：{world}"
+    invalid: "<red>地图 {map} 配置无效，已跳过（详情见控制台）。"
