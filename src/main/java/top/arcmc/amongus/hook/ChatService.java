@@ -22,7 +22,7 @@ public interface ChatService {
     }
 
     /**
-     * @return true 表示本服务已处理（通常会取消事件）
+     * @return true 表示应取消原始聊天事件
      */
     default boolean onChat(AsyncChatEvent event) {
         return false;

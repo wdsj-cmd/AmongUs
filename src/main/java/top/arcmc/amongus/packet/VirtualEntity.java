@@ -126,4 +126,18 @@ public final class VirtualEntity {
             }
         }
     }
+
+    /** Move only for an authorized viewer, retaining the latest spawn location for new viewers. */
+    public void teleportFor(Player viewer, Location destination) {
+        if (destroyed || viewer == null) {
+            return;
+        }
+        this.location = destination.clone();
+        if (viewers.contains(viewer.getUniqueId())) {
+            PacketSender.send(viewer, new WrapperPlayServerEntityTeleport(
+                    entityId,
+                    new Vector3d(destination.getX(), destination.getY(), destination.getZ()),
+                    0.0F, 0.0F, false));
+        }
+    }
 }

@@ -4,6 +4,7 @@
 
 - 源码包名：`top.arcmc.amongus`
 - 下载：[GitHub Releases](https://github.com/wdsj-cmd/AmongUs/releases)
+- 更新：[v1.0.1 更新报告](docs/releases/v1.0.1.md) · [更新记录](CHANGELOG.md)
 - 示例地图：[`examples/test.yml`](examples/test.yml)
 
 ---
@@ -28,14 +29,14 @@
 .\gradlew.bat clean build
 ```
 
-Linux 或 macOS 上运行 `./gradlew clean build`。构建产物位于 `build/libs/amongus-1.0.0.jar`。
+Linux 或 macOS 上运行 `./gradlew clean build`。构建产物位于 `build/libs/amongus-1.0.1.jar`。
 
 ### 安装
 
 1. 准备支持本插件的 Minecraft 26.3 Paper 或 Folia 服务端、Java 25 和 PacketEvents 2.14.0。
-2. 把 Release 中的 `amongus-1.0.0.jar` 放进服务端 `plugins/` 并启动。首次启动会生成全局配置和地图示例。
+2. 把 Release 中的 `amongus-1.0.1.jar` 放进服务端 `plugins/` 并启动。首次启动会生成全局配置和地图示例。
 3. 按实际世界和坐标设置 `plugins/amongus/maps/` 下的地图。进服后输入 `/amongus` 打开选图菜单。
-4. 需要对局聊天气泡时，安装 TrChat 和 Release 附带的 MiSideChat，再按下文配置频道。[MiSideChat v1.2.1](https://github.com/wdsj-cmd/maplegrove-misidechat/releases/tag/v1.2.1)
+4. 需要对局聊天气泡时，安装 Release 附带的 MiSideChat；未安装 TrChat 时也支持活人气泡。使用 TrChat 时按下文配置频道。[MiSideChat v1.2.1](https://github.com/wdsj-cmd/maplegrove-misidechat/releases/tag/v1.2.1)
 
 > 本插件是 legacy `plugin.yml` 插件；PacketEvents 通过 legacy 插件共享类加载器访问，TrChat 全部通过反射访问（不依赖 TabooLib 编译期类）。
 
@@ -78,8 +79,12 @@ Linux 或 macOS 上运行 `./gradlew clean build`。构建产物位于 `build/li
 - 死者：切旁观、对活人不可见（`hidePlayer` + `DestroyEntities` 发包）、发包玩家头颅尸体（虚拟 `ITEM_DISPLAY` + 交互实体）、进入死者频道。
 - **个人世界边界**：只给对局内玩家发送 `WrapperPlayServerWorldBorder`（中心/大小基于地图 region）；对局外玩家视角不受影响。边界外由服务端守卫强制 `teleportAsync` 拉回。
 - 幽灵越界保护：每 10 tick 检查，死者默认开启；存活玩家可配置（默认开启）。回到最后合法位置，兜底为入场点。
-- 信息防泄露：对局开始时把参与者加入 `amongus_nametags` 记分板队伍并设置 `NAME_TAG_VISIBILITY=NEVER`，玩家头顶名字牌（含隔墙可见）全部隐藏；同时把对局世界的原版 `LOCATOR_BAR` 玩家定位条关闭并在结束后恢复；对局中拦截 xaero/journeymap/voxelmap/minimap/radar/bluemap 等自定义通道，拒绝向小地图类模组提供位置数据。
-- 同皮肤识别：名字牌隐藏后，每名玩家会获得一个唯一颜色的染色皮革头盔（20 色循环分配，颜色随玩家状态保存），头盔带绑定诅咒且标记为对局物品，不能自行取下或移动；对局结束由背包快照恢复原装备。
+- 名字隔墙隐藏：对局开始时把参与者加入 `amongus_nametags` 队伍，隐藏能透墙的原版名字牌，再用虚拟 `TextDisplay` 显示玩家名。关闭文字的 `SEE_THROUGH` 标记，名字会被墙体遮挡；每 2 tick 跟随玩家更新，只向同局中实际跟踪且能看见该玩家的查看者发送。遵守地图视距（伪装者为 n+4）、死亡、管道与监控隐藏；关灯时普通人只能看见 4 格内的名字。会议期间跟随会议的玩家可见规则，对局结束移除虚拟名字并恢复原版名字牌。
+- 信息防泄露：对局世界的原版 `LOCATOR_BAR` 玩家定位条会关闭并在结束后恢复；对局中拦截 xaero/journeymap/voxelmap/minimap/radar/bluemap 等自定义通道，拒绝向小地图类模组提供位置数据。
+- Folia 的原版名字隐藏只通过客户端队伍包完成，不调用它不支持的 Bukkit 记分板修改 API；隐藏、刷新、离局和停服恢复均走发包路径。其他插件发来的队伍创建或更新仍会被拦截，保留前后缀等属性并强制隐藏原版名字。
+- 同皮肤识别：每名玩家会获得一个唯一颜色的染色皮革头盔（20 色循环分配，颜色随玩家状态保存），头盔带绑定诅咒且标记为对局物品，不能自行取下或移动；对局结束由背包快照恢复原装备。
+- 对局名字下方另显示一行 `[颜色名]`，例如 `[红色]`，文字使用对应帽子的实际 RGB。支持全部 20 种系统颜色，随玩家状态保留；两行共用原有的隔墙遮挡和玩家可见规则。
+- 投票界面的玩家头颅在名字下方显示同样的 `[颜色名]`。投票聊天提示也会标注投票者的帽子颜色；开启公开投票时同时标注目标，例如 `玩家A[红色] 投给了 玩家B[蓝色]（1/5）`，匿名投票继续隐藏目标与跳过选择。
 - **TAB 兼容**：TAB 的 `scoreboard-teams` 模块会把自己的队伍 `NAME_TAG_VISIBILITY` 重设为可见，覆盖本插件的隐藏。插件现在同时在自己的 PacketEvents 出站监听里把所有发给对局玩家的队伍包强制改成 `NEVER`，并缓存原始队伍信息在开始/结束时补发；使用 TAB 时仍建议在 `plugins/TAB/config.yml` 设置 `scoreboard-teams.enabled: false`，然后 `/tab reload` 或重启。
 - 对局内存活玩家的可见距离可在每张地图的 YAML 中通过 `vision-distance` 设置，允许 0 到 128 格，0 表示不限制。省略时继承 `config.yml`，默认 16 格。超过距离的玩家实体会隐藏。
 - Xaero 小地图：`config.yml` 的 `xaero-mode` 支持 `OFF / FAIR_PLAY / FULL_DISABLE`。服务器通过隐藏颜色的系统聊天消息强制 Xaero 客户端进入公平模式（`FAIR_PLAY` 关闭实体雷达/洞穴模式，`FULL_DISABLE` 隐藏小地图），无需玩家手动设置；仅对遵守该协议的 Xaero 客户端有效，其他小地图模组需客户端自行关闭。
@@ -91,6 +96,7 @@ Linux 或 macOS 上运行 `./gradlew clean build`。构建产物位于 `build/li
 
 ### 2.5 会议
 - 报告尸体（右键尸体交互实体）或会议区域内右键石头按钮（需度过启动冷却）。
+- 伪装者手持击杀骨头时不会报告尸体，避免挥刀后立刻误触报告；需要报告时先切换到空手或其他物品，再右键尸体。持骨头瞄准尸体时会提示切换物品，每秒最多提示一次，文字可通过 `messages.meeting.report-holding-bone` 自定义。
 - 报告尸体时聊天栏广播“{玩家} 报告了 {死者} 的尸体！”，同时把死者名字写入会议日志。
 - 会议开始前会扫描场上仍存在的尸体并在聊天栏公布**死者名字**（不公布尸体位置）：主动（紧急）会议公布全部未报告死者；报告尸体开会时除了“{玩家} 报告了 {死者} 的尸体！”外，还会公布其他未报告死者。随后尸体统一清理。
 - 会议开始会在聊天栏提示存活玩家：右键背包中的石头按钮可重新打开投票界面。
@@ -137,7 +143,7 @@ Linux 或 macOS 上运行 `./gradlew clean build`。构建产物位于 `build/li
 - 死者消息在 `AsyncChatEvent` LOWEST 直接取消并自行投递，**不进入 TrChat**，因此 misidechat 不会生成气泡。
 - 活人消息走 TrChat 对局频道，逐收件人 `TrChatReceiveEvent` 过滤。
 - 临时 `PermissionAttachment` 授予频道节点；命令、`TrChatSendEvent`、`TrChatPrivateEvent` 多层兜底。
-- TrChat 缺失/频道未就绪自动降级为 PLAIN 自有投递。
+- 无 TrChat 时，活人消息使用内置格式及本局接收名单。MiSideChat 可为名单中的附近玩家显示活人气泡。同局死者默认能接收活人发言，可用 `chat.dead-can-see-alive-chat` 调整。
 - 重连时按当前存活状态恢复对局频道或死者频道。重启后进服自动重置残留频道。
 
 ---

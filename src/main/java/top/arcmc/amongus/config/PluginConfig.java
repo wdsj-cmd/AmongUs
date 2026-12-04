@@ -254,6 +254,10 @@ public final class PluginConfig {
         return config.getBoolean("chat.alive-only-in-meeting", false);
     }
 
+    public boolean deadCanSeeAliveChat() {
+        return config.getBoolean("chat.dead-can-see-alive-chat", true);
+    }
+
     public List<String> blockedChannelCommands() {
         return config.getStringList("chat.block-channel-commands");
     }

@@ -29,6 +29,7 @@ public final class PlayerGameState {
     // 对局内的唯一标识颜色（RGB），用于同皮肤玩家区分。
     private volatile int markerColor = -1;
     private volatile int emergencyMeetingsUsed;
+    private long lastBoneReportHintAt;
 
     public PlayerGameState(UUID playerId, Role role, SpawnPoint entrance) {
         this.playerId = playerId;
@@ -100,6 +101,16 @@ public final class PlayerGameState {
     // 只在 GameRoom 的会议状态锁内更新。
     void recordEmergencyMeeting() {
         emergencyMeetingsUsed++;
+    }
+
+    // 同一次点击可能触发实体、位置和副手事件，最多每秒提示一次。
+    synchronized boolean markBoneReportHint() {
+        long now = System.nanoTime();
+        if (lastBoneReportHintAt != 0 && now - lastBoneReportHintAt < 1_000_000_000L) {
+            return false;
+        }
+        lastBoneReportHintAt = now;
+        return true;
     }
 
     public String originalChannel() {

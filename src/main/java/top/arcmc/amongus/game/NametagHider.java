@@ -32,7 +32,7 @@ import java.util.concurrent.ConcurrentHashMap;
  * 对局内隐藏玩家名字牌（包括隔墙可见的名字）。
  *
  * 使用两层：
- * 1. 主记分板队伍 NAME_TAG_VISIBILITY=NEVER；
+ * 1. 客户端队伍 NAME_TAG_VISIBILITY=NEVER；Paper 另同步 Bukkit 记分板，Folia 只发包；
  * 2. 直接拦截出站队伍包，把发给对局玩家的所有队伍名字牌可见性强制改成 NEVER，
  *    避免 TAB 等队伍管理插件把它改回可见。
  */
@@ -114,17 +114,23 @@ public final class NametagHider implements PacketListener {
         }
         List<String> copy = new ArrayList<>(names);
         scheduler.runGlobal(() -> {
-            Scoreboard board = Bukkit.getScoreboardManager().getMainScoreboard();
-            Team team = board.getTeam(TEAM_NAME);
-            if (team == null) {
-                team = board.registerNewTeam(TEAM_NAME);
+            // Folia does not support scoreboard team mutations; an exception here would prevent all packets.
+            Team team = null;
+            if (!scheduler.isFolia()) {
+                Scoreboard board = Bukkit.getScoreboardManager().getMainScoreboard();
+                team = board.getTeam(TEAM_NAME);
+                if (team == null) {
+                    team = board.registerNewTeam(TEAM_NAME);
+                }
+                team.setOption(Team.Option.NAME_TAG_VISIBILITY, Team.OptionStatus.NEVER);
             }
-            team.setOption(Team.Option.NAME_TAG_VISIBILITY, Team.OptionStatus.NEVER);
             for (String name : copy) {
                 if (name == null || name.isBlank()) {
                     continue;
                 }
-                team.addEntry(name);
+                if (team != null) {
+                    team.addEntry(name);
+                }
                 hidden.add(name);
                 Player player = Bukkit.getPlayerExact(name);
                 if (player != null) {
@@ -152,17 +158,17 @@ public final class NametagHider implements PacketListener {
         }
         List<String> copy = new ArrayList<>(names);
         scheduler.runGlobal(() -> {
-            Scoreboard board = Bukkit.getScoreboardManager().getMainScoreboard();
-            Team team = board.getTeam(TEAM_NAME);
-            if (team == null) {
-                hidden.removeAll(copy);
-                return;
+            Team team = null;
+            if (!scheduler.isFolia()) {
+                team = Bukkit.getScoreboardManager().getMainScoreboard().getTeam(TEAM_NAME);
             }
             for (String name : copy) {
                 if (name == null || name.isBlank()) {
                     continue;
                 }
-                team.removeEntry(name);
+                if (team != null) {
+                    team.removeEntry(name);
+                }
                 hidden.remove(name);
                 Player player = Bukkit.getPlayerExact(name);
                 if (player != null) {
@@ -170,7 +176,7 @@ public final class NametagHider implements PacketListener {
                 }
             }
             applyToViewerBoards(copy, false);
-            if (team.getEntries().isEmpty() && hidden.isEmpty()) {
+            if (team != null && team.getEntries().isEmpty() && hidden.isEmpty()) {
                 team.unregister();
             }
             if (hidden.isEmpty()) {
@@ -189,10 +195,11 @@ public final class NametagHider implements PacketListener {
      */
     public void showAll() {
         scheduler.runGlobal(() -> {
-            Scoreboard board = Bukkit.getScoreboardManager().getMainScoreboard();
-            Team team = board.getTeam(TEAM_NAME);
-            if (team != null) {
-                team.unregister();
+            if (!scheduler.isFolia()) {
+                Team team = Bukkit.getScoreboardManager().getMainScoreboard().getTeam(TEAM_NAME);
+                if (team != null) {
+                    team.unregister();
+                }
             }
             for (String name : new ArrayList<>(hidden)) {
                 Player player = Bukkit.getPlayerExact(name);
@@ -214,7 +221,7 @@ public final class NametagHider implements PacketListener {
      * 只改主记分板时客户端根本收不到队伍包。
      */
     private void applyToViewerBoards(Collection<String> members, boolean hide) {
-        if (members == null || members.isEmpty()) {
+        if (scheduler.isFolia() || members == null || members.isEmpty()) {
             return;
         }
         List<String> copy = new ArrayList<>(members);

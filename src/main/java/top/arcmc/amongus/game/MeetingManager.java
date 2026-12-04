@@ -1,6 +1,7 @@
 package top.arcmc.amongus.game;
 
 import net.kyori.adventure.sound.Sound;
+import net.kyori.adventure.text.Component;
 import org.bukkit.Bukkit;
 import org.bukkit.GameMode;
 import org.bukkit.Location;
@@ -16,6 +17,7 @@ import top.arcmc.amongus.packet.PlayerWorldBorder;
 import top.arcmc.amongus.scheduler.SchedulerAdapter;
 import top.arcmc.amongus.scheduler.TaskHandle;
 import top.arcmc.amongus.util.Text;
+import top.arcmc.amongus.util.PlayerColors;
 
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -336,7 +338,8 @@ public final class MeetingManager {
 
             votes.put(voterId, skip ? SKIP : target);
             Player targetPlayer = skip ? null : Bukkit.getPlayer(target);
-            String targetName = targetPlayer == null ? "?" : targetPlayer.getName();
+            String targetName = voteName(target, targetPlayer == null ? "?" : targetPlayer.getName());
+            String voterName = voteName(voterId, voter.getName());
             room.send(voter, messages.chat(skip ? "meeting.voted-skip" : "meeting.voted", "target", targetName));
 
             boolean publicTargets = room.activeSettings().publicVoteTargets();
@@ -344,9 +347,9 @@ public final class MeetingManager {
             int total = voters.size();
             var progress = publicTargets && !skip
                     ? messages.chat("meeting.vote-progress-public",
-                            "player", voter.getName(), "target", targetName, "voted", voted, "total", total)
+                            "player", voterName, "target", targetName, "voted", voted, "total", total)
                     : messages.chat(publicTargets ? "meeting.vote-progress-public-skip" : "meeting.vote-progress",
-                            "player", voter.getName(), "voted", voted, "total", total);
+                            "player", voterName, "voted", voted, "total", total);
             room.broadcastParticipants(progress);
         }
         // 投票后关闭 GUI，后续点击不会被接受。
@@ -355,9 +358,17 @@ public final class MeetingManager {
         return true;
     }
 
-    /**
-     * 所有存活选民都已投票后立即结算，不再等待会议倒计时。
-     */
+    public Component candidateColor(UUID playerId) {
+        PlayerGameState participant = room.participant(playerId);
+        return PlayerColors.label(participant == null ? -1 : participant.markerColor());
+    }
+
+    private String voteName(UUID playerId, String name) {
+        PlayerGameState participant = playerId == null ? null : room.participant(playerId);
+        return name + PlayerColors.markup(participant == null ? -1 : participant.markerColor());
+    }
+
+    /** 所有存活选民都已投票后立即结算，不再等待会议倒计时。 */
     private void finishVotingIfComplete() {
         if (active && !voters.isEmpty() && votes.size() >= voters.size()) {
             tally();

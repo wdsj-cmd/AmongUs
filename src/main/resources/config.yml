@@ -206,7 +206,8 @@ chat:
   alive-scope-only: true
   # 活人仅在会议期间可聊天（默认关闭）
   alive-only-in-meeting: false
-  # 活人与死者频道始终隔离，旧版 dead-can-see-alive-chat 不再生效。
+  # 无 TrChat 时，同局死者可以收到活人的消息和气泡。设为 false 可限制为同局活人。
+  dead-can-see-alive-chat: true
 
   # 对局内玩家禁止使用的频道切换命令
   block-channel-commands:
@@ -708,6 +709,7 @@ messages:
     pending: "<yellow>会议系统将在阶段 4 实现。"
     not-now: "<red>当前不能召开会议。"
     dead-cannot-report: "<red>死者不能报告尸体。"
+    report-holding-bone: "<yellow>请勿使用骨头报告尸体，请切换空手或其他物品后再报告。"
     started-report: "<red>{player} 报告了 {victim} 的尸体！"
     started-report-unknown: "<red>{player} 报告了尸体！"
     started-emergency: "<yellow>{player} 召开了紧急会议！"

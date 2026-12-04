@@ -13,6 +13,7 @@ import top.arcmc.amongus.scheduler.SchedulerAdapter;
 import top.arcmc.amongus.util.Text;
 
 import java.util.List;
+import java.util.ArrayList;
 import java.util.Map;
 import java.util.UUID;
 
@@ -60,7 +61,7 @@ public final class VoteGui {
             if (candidate == null) {
                 continue;
             }
-            GuiHolder.putButton(inventory, entry.getKey(), candidateHead(candidate));
+            GuiHolder.putButton(inventory, entry.getKey(), candidateHead(candidate, manager.candidateColor(entry.getValue())));
         }
 
         GuiHolder.putButton(inventory, SLOT_SKIP, ItemBuilder.of(Material.BARRIER)
@@ -78,7 +79,7 @@ public final class VoteGui {
     /**
      * 投票期间不显示任何人的实时票数；投出后立即锁定，不能改票。
      */
-    private ItemStack candidateHead(Player candidate) {
+    private ItemStack candidateHead(Player candidate, Component color) {
         ItemStack head = new ItemStack(Material.PLAYER_HEAD);
         if (head.getItemMeta() instanceof SkullMeta meta) {
             try {
@@ -87,7 +88,12 @@ public final class VoteGui {
                 // 离线模式/无档案时使用默认头颅
             }
             meta.displayName(Text.upright(Text.parse("<white>" + candidate.getName())));
-            meta.lore(List.of(Text.upright(messages.component("meeting.vote-item-lore"))));
+            List<Component> lore = new ArrayList<>();
+            if (!color.equals(Component.empty())) {
+                lore.add(Text.upright(color));
+            }
+            lore.add(Text.upright(messages.component("meeting.vote-item-lore")));
+            meta.lore(lore);
             head.setItemMeta(meta);
         }
         return head;

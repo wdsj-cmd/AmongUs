@@ -1,5 +1,6 @@
 package top.arcmc.amongus.hook;
 
+import io.papermc.paper.chat.ChatRenderer;
 import io.papermc.paper.event.player.AsyncChatEvent;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
@@ -23,7 +24,7 @@ import java.util.UUID;
  * 不依赖 TrChat 的聊天路由。
  *
  * - 死者：取消原消息，逐个发送给同局死者；
- * - 活人：取消原消息，逐个发送给同局活人。
+ * - 无 TrChat 时，活人聊天保留 Paper 事件并限制为本局观众，供聊天气泡复用。
  */
 public class PlainChatService implements ChatService {
 
@@ -62,11 +63,9 @@ public class PlainChatService implements ChatService {
         if (state == null) {
             return false;
         }
-        String plain = PlainTextComponentSerializer.plainText().serialize(event.message());
-
         if (state.isDead()) {
             event.setCancelled(true);
-            deliverDead(room, player, plain);
+            deliverDead(room, player, PlainTextComponentSerializer.plainText().serialize(event.message()));
             return true;
         }
         if (config.aliveOnlyInMeeting() && room.state() != GameState.MEETING) {
@@ -74,9 +73,33 @@ public class PlainChatService implements ChatService {
             player.sendActionBar(messages.chat("chat.alive-meeting-only"));
             return true;
         }
-        event.setCancelled(true);
-        deliverAlive(room, player, plain);
-        return true;
+        if (trChatEnabled()) {
+            // A loaded TrChat may still handle this event when its bridge cannot route the sender.
+            event.setCancelled(true);
+            deliverAlive(room, player, PlainTextComponentSerializer.plainText().serialize(event.message()));
+            return true;
+        }
+
+        boolean allowDead = config.deadCanSeeAliveChat();
+        event.viewers().removeIf(audience -> !(audience instanceof Player viewer)
+                || !canReceivePlainAliveChat(room, viewer.getUniqueId(), allowDead));
+        Component prefix = messages.component("chat.alive-format", "player", player.getName());
+        event.renderer(ChatRenderer.viewerUnaware((source, displayName, content) -> prefix.append(
+                Component.text(PlainTextComponentSerializer.plainText().serialize(content), NamedTextColor.WHITE))));
+        if (!event.isCancelled()) {
+            List<String> recipients = event.viewers().stream().map(viewer -> ((Player) viewer).getName()).toList();
+            plugin.getLogger().info("[Chat] 活人消息 sender=" + player.getName() + " recipients=" + recipients);
+        }
+        return false;
+    }
+
+    private boolean trChatEnabled() {
+        return plugin.getServer().getPluginManager().isPluginEnabled("TrChat");
+    }
+
+    private static boolean canReceivePlainAliveChat(GameRoom room, UUID viewerId, boolean allowDead) {
+        PlayerGameState target = room.participant(viewerId);
+        return target != null && !target.isOffline() && (allowDead || !target.isDead());
     }
 
     protected void deliverDead(GameRoom room, Player sender, String plain) {
@@ -100,8 +123,9 @@ public class PlainChatService implements ChatService {
         Component message = Text.parse(messages.text("chat.alive-format", "player", sender.getName()))
                 .append(Component.text(plain, NamedTextColor.WHITE));
         List<String> recipients = new java.util.ArrayList<>();
+        boolean allowDead = !trChatEnabled() && config.deadCanSeeAliveChat();
         for (PlayerGameState state : room.participantStates()) {
-            if (!canReceiveAliveChat(room, state.playerId(), true)) {
+            if (!canReceivePlainAliveChat(room, state.playerId(), allowDead)) {
                 continue;
             }
             Player player = state.player();

@@ -120,6 +120,7 @@ public final class GameRoom {
     private final CameraManager cameraManager;
     private final SabotageManager sabotage;
     private final NametagHider nametagHider;
+    private final MatchNameplates nameplates;
     private final VisionController vision;
     private final KillPreview killPreview;
     private final ChatService chat;
@@ -213,6 +214,7 @@ public final class GameRoom {
         this.sabotage = new SabotageManager(this, messages, scheduler, entities, plugin, config);
         this.cameraManager = new CameraManager(this, plugin, messages, scheduler, freeze, visibility, entities);
         this.nametagHider = amongus == null ? null : amongus.nametagHider();
+        this.nameplates = new MatchNameplates(this, scheduler, entities);
         this.vision = new VisionController(this, scheduler, visibility,
                 map.visionDistanceOr(config.visionDistance()));
         this.killPreview = new KillPreview(this, scheduler);
@@ -846,6 +848,7 @@ public final class GameRoom {
         }
         if (!ended && state.get() != GameState.WAITING) {
             // forceEnd 在极端异常下也可能失败，至少解除地图锁。
+            nameplates.stop();
             participants.clear();
             synchronized (queue) {
                 queue.clear();
@@ -1385,6 +1388,7 @@ public final class GameRoom {
         ventManager.refreshAll();
         cameraManager.prepareDisplays();
         vision.start();
+        nameplates.start();
         killPreview.start();
         if (chat != null) {
             chat.onGameStart(this);
@@ -1919,12 +1923,22 @@ public final class GameRoom {
 
     public boolean tryReportTargetedCorpse(Player player) {
         UUID playerId = player.getUniqueId();
+        PlayerGameState participant = participants.get(playerId);
         if (state.get() != GameState.PLAYING || !player.isOnline() || cameraManager.isWatching(playerId)
-                || ventManager.isVenting(player) || !participants.containsKey(playerId)) {
+                || ventManager.isVenting(player) || participant == null) {
             return false;
         }
         CorpseManager.Corpse corpse = corpses.targetedCorpse(this, player);
         if (corpse == null || corpses.byInteraction(corpse.interaction().entityId()) != corpse) {
+            return false;
+        }
+        // Kill interactions can reach the corpse spawned by the same click or swing.
+        if (participant.role().faction() == Faction.IMPOSTOR
+                && (Keys.isKillBone(player.getInventory().getItemInMainHand())
+                || Keys.isKillBone(player.getInventory().getItemInOffHand()))) {
+            if (participant.markBoneReportHint()) {
+                send(player, messages.chat("meeting.report-holding-bone"));
+            }
             return false;
         }
         reportCorpse(player, corpse.ownerName());
@@ -2037,6 +2051,7 @@ public final class GameRoom {
         cancelHostVote();
         cancelAllQuitGraces();
         vision.stop();
+        nameplates.stop();
         killPreview.stop();
         ventManager.clearAll();
         cameraManager.clearDisplays();
@@ -2228,6 +2243,7 @@ public final class GameRoom {
             quitGraceTasks.put(playerId, grace);
         }
         ghostGuard.onQuit(playerId);
+        nameplates.forgetPlayer(player);
         corpses.forgetViewer(this, playerId);
         vision.onViewerQuit(playerId);
         killPreview.forget(playerId);
@@ -2413,6 +2429,7 @@ public final class GameRoom {
         }
         removedParticipants.put(playerId, gameState);
         ghostGuard.onQuit(playerId);
+        nameplates.forgetPlayer(player);
         corpses.forgetViewer(this, playerId);
         QuitGrace grace = quitGraceTasks.remove(playerId);
         if (grace != null) {
