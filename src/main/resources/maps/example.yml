@@ -23,6 +23,13 @@ icon: grass_block
 # 世界名（Bukkit 的 World.getName()）
 world: world
 
+# 房间悬浮字列表。每个 - location 对应一处，可继续添加多条，text 与 location 对齐。
+# 坐标可在地图范围外；world 省略时使用地图世界，text 省略时显示地图名。
+# text 支持 MiniMessage 和多行：双引号内用 \n 换行，例如 "<gold>欢迎来到示例地图\n<gray>请在菜单中加入房间"。
+room-label:
+  - location: [10.5, 67, 10.5]
+    text: "<gold>欢迎来到示例地图"
+
 # 普通人的玩家可见距离（格），允许 0 到 128。伪装者多 4 格，设为 0 时双方都不限制。
 # 删除此项可继承主配置 config.yml 的 vision-distance，默认 16 格。
 vision-distance: 16

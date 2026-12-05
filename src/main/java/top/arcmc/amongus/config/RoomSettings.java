@@ -192,7 +192,7 @@ public final class RoomSettings {
         int kill = clamp(killCooldown, 5, 120);
         int meeting = clamp(meetingDuration, 10, 300);
         int startup = clamp(meetingStartupCooldown, 0, 300);
-        int impostors = clamp(impostorMax, 1, 3);
+        int impostors = clamp(impostorMax, 1, 4);
         // 三类任务各自独立，不再限制总数；实际分配受地图可用任务点数量限制。
         int common = clamp(taskCommon, 0, MAX_TASKS_PER_POOL);
         int shortTasks = clamp(taskShort, 0, MAX_TASKS_PER_POOL);

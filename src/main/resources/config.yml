@@ -275,7 +275,7 @@ defaults:
     emergency-meeting-limit: 1
     # 开启时在投票进度提示中显示投票去向。
     public-vote-targets: false
-    # 伪装者人数上限（1~3）
+    # 伪装者人数上限（1~4），实际人数为 max(1, 向下取整(开局人数 / 4))，再受此上限限制。
     impostor-max: 1
     # 公共 / 短 / 长任务数（各自独立，不限制总数；实际数量受地图任务点数量限制）
     task-common: 1

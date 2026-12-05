@@ -4,7 +4,7 @@
 
 - 源码包名：`top.arcmc.amongus`
 - 下载：[GitHub Releases](https://github.com/wdsj-cmd/AmongUs/releases)
-- 更新：[v1.0.1 更新报告](docs/releases/v1.0.1.md) · [更新记录](CHANGELOG.md)
+- 更新：[v1.0.2 更新报告](docs/releases/v1.0.2.md) · [更新记录](CHANGELOG.md)
 - 示例地图：[`examples/test.yml`](examples/test.yml)
 
 ---
@@ -29,12 +29,12 @@
 .\gradlew.bat clean build
 ```
 
-Linux 或 macOS 上运行 `./gradlew clean build`。构建产物位于 `build/libs/amongus-1.0.1.jar`。
+Linux 或 macOS 上运行 `./gradlew clean build`。构建产物位于 `build/libs/amongus-1.0.2.jar`。
 
 ### 安装
 
 1. 准备支持本插件的 Minecraft 26.3 Paper 或 Folia 服务端、Java 25 和 PacketEvents 2.14.0。
-2. 把 Release 中的 `amongus-1.0.1.jar` 放进服务端 `plugins/` 并启动。首次启动会生成全局配置和地图示例。
+2. 把 Release 中的 `amongus-1.0.2.jar` 放进服务端 `plugins/` 并启动。首次启动会生成全局配置和地图示例。
 3. 按实际世界和坐标设置 `plugins/amongus/maps/` 下的地图。进服后输入 `/amongus` 打开选图菜单。
 4. 需要对局聊天气泡时，安装 Release 附带的 MiSideChat；未安装 TrChat 时也支持活人气泡。使用 TrChat 时按下文配置频道。[MiSideChat v1.2.1](https://github.com/wdsj-cmd/maplegrove-misidechat/releases/tag/v1.2.1)
 
@@ -59,7 +59,7 @@ Linux 或 macOS 上运行 `./gradlew clean build`。构建产物位于 `build/li
 - debug 强制开始忽略人数限制；任务点不足时自动降低本局任务数并警告。
 
 ### 2.2 房间设置（仅房主、仅排队）
-- 奔跑速度、击杀范围、击杀冷却、会议时长、会议启动冷却、伪装者人数上限（1~3）、公共/短/长任务数（公共任务不足会阻止开局。短、长任务优先分配未使用的点，分完后在玩家之间均衡复用，每名玩家的任务点各不相同）、进度条模式、死者是否可做任务、死者任务方式（自动读秒 / 手动 GUI）、任务可视化（做任务时玩家周身粒子）、职业设置子菜单、恢复默认。
+- 奔跑速度、击杀范围、击杀冷却、会议时长、会议启动冷却、伪装者人数上限（1~4）、公共/短/长任务数（公共任务不足会阻止开局。短、长任务优先分配未使用的点，分完后在玩家之间均衡复用，每名玩家的任务点各不相同）、进度条模式、死者是否可做任务、死者任务方式（自动读秒 / 手动 GUI）、任务可视化（做任务时玩家周身粒子）、职业设置子菜单、恢复默认。
 - 房主设置按 UUID 存入数据库的 `player_settings` 表。房主变更时应用新房主的偏好，对局开始后锁定本局设置。
 - 偏好通过 `AsyncPlayerPreLoginEvent` 异步预加载到内存缓存；修改后 1 秒合并写库；缺失/非法字段逐项回退 config 默认值。
 - 房主每次真正修改设置时，向房间内所有排队玩家广播“谁调整了哪项设置、改成了什么”；点击“恢复默认”也会广播。
@@ -75,6 +75,7 @@ Linux 或 macOS 上运行 `./gradlew clean build`。构建产物位于 `build/li
 - 开局冻结结束后进入 `PLAYING`，启动击杀冷却与会议启动冷却。
 
 ### 2.4 击杀 / 幽灵
+- 伪装者人数按 `min(伪装者人数上限, max(1, floor(开局人数 / 4)))` 分配，房间中的“伪装者人数上限”可调 1～4，默认仍为 1。上限设为 4 时，12～15 人分配 3 名，16 人及以上最多分配 4 名；单人调试为 0 名。地图仍需提供足够的 `max-players` 和入场点才能容纳 16 人。
 - 伪装者手持击杀骨头时，其他玩家看到的是空手。冷却结束后，伪装者本人会看到范围内最近可击杀目标的轮廓，监控台假体也可成为目标。右键或左键挥臂触发击杀，左右键间隔 120ms 去重。
 - 死者：切旁观、对活人不可见（`hidePlayer` + `DestroyEntities` 发包）、发包玩家头颅尸体（虚拟 `ITEM_DISPLAY` + 交互实体）、进入死者频道。
 - **个人世界边界**：只给对局内玩家发送 `WrapperPlayServerWorldBorder`（中心/大小基于地图 region）；对局外玩家视角不受影响。边界外由服务端守卫强制 `teleportAsync` 拉回。
@@ -651,6 +652,24 @@ tasks:
 - 幽灵越界、个人世界边界、任务高亮、BossBar、侧边栏均按上述线程模型执行。
 
 ---
+
+### 房间悬浮字与多行文字
+
+默认地图使用下面的列表写法，每个 `- location` 是一处悬浮字，`text` 与 `location` 对齐。可以继续添加更多条；同一处文字用双引号内的 `\n` 换行，也可以用 YAML 的 `|-` 多行块。
+
+```yaml
+room-label:
+  - location: [1005.5, 103, 1005.5]
+    text: "<gold>欢迎来到测试地图 2"
+  - location: [1010.5, 103, 1005.5]
+    text: "<gold>第一行\n<gray>第二行"
+  - location: [1015.5, 103, 1005.5]
+    text: |-
+      <gold>第一行
+      <gray>第二行
+```
+
+坐标和世界按实际地图调整。旧的 `room-label: {location: ..., text: ...}` 单项结构及 `room-labels` 列表继续支持；省略 `text` 时显示地图名。
 
 ## 9. 测试报告
 

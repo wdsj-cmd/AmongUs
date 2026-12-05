@@ -227,7 +227,7 @@ public final class SettingsGui {
             case 13 -> updated = settings.withMeetingDuration(settings.meetingDuration() + direction * (shiftClick ? 10 : 5));
             case 14 -> updated = settings.withMeetingStartupCooldown(
                     settings.meetingStartupCooldown() + direction * (shiftClick ? 10 : 5));
-            case 15 -> updated = settings.withImpostorMax(cycle(settings.impostorMax(), 1, 3, direction));
+            case 15 -> updated = settings.withImpostorMax(cycle(settings.impostorMax(), 1, 4, direction));
             case 16 -> updated = settings.withEmergencyMeetingLimit(settings.emergencyMeetingLimit() + direction);
             case 19 -> updated = changeTasks(settings, settings.taskCommon() + direction,
                     settings.taskShort(), settings.taskLong());

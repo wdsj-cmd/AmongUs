@@ -8,10 +8,12 @@ icon: grass_block  #图标
 world: world  #所属世界
 
 # 可选房间悬浮字。坐标可在地图区域外，例如大厅或房间入口。
-# world 省略时使用上面的所属世界。text 省略时显示房间名，支持 MiniMessage。
+# 列表中每个 - location 对应一处悬浮字，可继续添加多条；text 要与 location 对齐。
+# world 省略时使用地图世界。text 支持 MiniMessage，省略时显示地图名。
+# 同一处悬浮字可以多行：双引号中用 \n 换行，例如 "<gold>欢迎来到测试地图 2\n<gray>请在菜单中加入房间"。
 room-label:
-  location: [1005.5, 103, 1005.5]
-  # text: "<gold>测试地图 2"
+  - location: [1005.5, 103, 1005.5]
+    text: "<gold>欢迎来到测试地图 2"
 
 # 普通人的玩家可见距离（格），允许 0 到 128。伪装者多 4 格，设为 0 时双方都不限制。
 # 删除此项可继承主配置 config.yml 的 vision-distance，默认 16 格。

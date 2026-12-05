@@ -356,9 +356,17 @@ public final class MapConfigLoader {
         List<AmongusMap.RoomLabel> labels = new ArrayList<>();
         float defaultScale = parseRoomLabelScale(config.get("room-label-scale"), 1.0F, id, "room-label-scale", diagnostics);
         if (config.contains("room-label")) {
-            var legacy = config.getConfigurationSection("room-label");
-            addRoomLabel(labels, legacy == null ? null : legacy.getValues(false),
-                    id, "room-label", mapWorld, mapName, defaultScale, diagnostics);
+            List<?> entries = config.getList("room-label");
+            if (entries != null) {
+                for (int index = 0; index < entries.size(); index++) {
+                    addRoomLabel(labels, entries.get(index), id, "room-label[" + index + "]",
+                            mapWorld, mapName, defaultScale, diagnostics);
+                }
+            } else {
+                var legacy = config.getConfigurationSection("room-label");
+                addRoomLabel(labels, legacy == null ? null : legacy.getValues(false),
+                        id, "room-label", mapWorld, mapName, defaultScale, diagnostics);
+            }
         }
         if (config.contains("room-labels")) {
             List<?> entries = config.getList("room-labels");
