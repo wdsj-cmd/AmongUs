@@ -99,6 +99,10 @@ public final class PluginConfig {
         return configuredSound("sabotage-menu-open-sound", BOOK_OPEN_SOUND);
     }
 
+    public Sound mapOpenSound() {
+        return configuredSound("map-open-sound", BOOK_OPEN_SOUND);
+    }
+
     public Sound meetingStartSound() {
         return configuredSound("meeting-start-sound", "minecraft:block.anvil.use");
     }

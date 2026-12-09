@@ -23,6 +23,7 @@ public final class Keys {
     public static NamespacedKey CAMERA_CONTROL;
     public static NamespacedKey CAMERA_BODY_ROOM;
     public static NamespacedKey COLOR_MARKER;
+    public static NamespacedKey MAP_VIEW;
 
     private Keys() {
     }
@@ -43,5 +44,6 @@ public final class Keys {
         CAMERA_CONTROL = new NamespacedKey(plugin, "camera_control");
         CAMERA_BODY_ROOM = new NamespacedKey(plugin, "camera_body_room");
         COLOR_MARKER = new NamespacedKey(plugin, "color_marker");
+        MAP_VIEW = new NamespacedKey(plugin, "map_view");
     }
 }

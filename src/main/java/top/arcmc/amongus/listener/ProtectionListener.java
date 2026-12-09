@@ -159,6 +159,7 @@ public final class ProtectionListener implements Listener {
                 || container.has(Keys.VENT_NEXT, PersistentDataType.BYTE)
                 || container.has(Keys.VENT_EXIT, PersistentDataType.BYTE)
                 || container.has(Keys.CAMERA_CONTROL, PersistentDataType.BYTE)
-                || container.has(Keys.COLOR_MARKER, PersistentDataType.BYTE);
+                || container.has(Keys.COLOR_MARKER, PersistentDataType.BYTE)
+                || container.has(Keys.MAP_VIEW, PersistentDataType.BYTE);
     }
 }

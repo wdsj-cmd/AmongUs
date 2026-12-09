@@ -36,7 +36,12 @@ public final class CorpseManager {
                          String ownerName,
                          VirtualEntity display,
                          VirtualEntity interaction,
+                         VirtualEntity label,
                          Location location) {
+        public Corpse(GameRoom room, UUID ownerId, String ownerName, VirtualEntity display,
+                      VirtualEntity interaction, Location location) {
+            this(room, ownerId, ownerName, display, interaction, display, location);
+        }
     }
 
     private final VirtualEntityManager entities;
@@ -78,8 +83,17 @@ public final class CorpseManager {
         Location headLocation = location.clone().add(0.0D, HEAD_LIFT, 0.0D);
         VirtualEntity display = entities.create(EntityTypes.ITEM_DISPLAY, headLocation, displayData);
         VirtualEntity interaction = entities.create(EntityTypes.INTERACTION, location, interactionData);
+        PlayerGameState owner = room.participant(dead.getUniqueId());
+        var text = net.kyori.adventure.text.Component.text(dead.getName())
+                .append(net.kyori.adventure.text.Component.newline())
+                .append(top.arcmc.amongus.util.PlayerColors.label(owner == null ? -1 : owner.markerColor()));
+        VirtualEntity label = entities.create(EntityTypes.TEXT_DISPLAY, location.clone().add(0, 1.05D, 0), List.of(
+                new EntityData<>(15, EntityDataTypes.BYTE, (byte) 3),
+                new EntityData<>(23, EntityDataTypes.ADV_COMPONENT, text),
+                new EntityData<>(25, EntityDataTypes.INT, 0),
+                new EntityData<>(27, EntityDataTypes.BYTE, (byte) 1)));
         Corpse corpse = new Corpse(room, dead.getUniqueId(), dead.getName(),
-                display, interaction, location);
+                display, interaction, label, location);
 
         byInteraction.put(interaction.entityId(), corpse);
         byRoom.computeIfAbsent(room, ignored -> ConcurrentHashMap.newKeySet()).add(corpse);
@@ -90,6 +104,7 @@ public final class CorpseManager {
             }
             display.spawnFor(viewer);
             interaction.spawnFor(viewer);
+            label.spawnFor(viewer);
         }
 
         return corpse;
@@ -146,6 +161,7 @@ public final class CorpseManager {
         for (Corpse corpse : corpses) {
             corpse.display().spawnFor(viewer);
             corpse.interaction().spawnFor(viewer);
+            corpse.label().spawnFor(viewer);
         }
     }
 
@@ -153,6 +169,7 @@ public final class CorpseManager {
         for (Corpse corpse : corpsesOf(room)) {
             corpse.display().viewers().remove(playerId);
             corpse.interaction().viewers().remove(playerId);
+            corpse.label().viewers().remove(playerId);
         }
     }
 
@@ -170,6 +187,7 @@ public final class CorpseManager {
         }
         entities.destroy(corpse.display());
         entities.destroy(corpse.interaction());
+        entities.destroy(corpse.label());
     }
 
     public void destroyAll(GameRoom room) {
@@ -181,6 +199,7 @@ public final class CorpseManager {
             byInteraction.remove(corpse.interaction().entityId());
             entities.destroy(corpse.display());
             entities.destroy(corpse.interaction());
+            entities.destroy(corpse.label());
         }
     }
 
@@ -203,6 +222,7 @@ public final class CorpseManager {
         for (Corpse corpse : new ArrayList<>(byInteraction.values())) {
             entities.destroy(corpse.display());
             entities.destroy(corpse.interaction());
+            entities.destroy(corpse.label());
         }
         byInteraction.clear();
         byRoom.clear();

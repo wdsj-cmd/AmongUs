@@ -88,6 +88,7 @@ public final class PlayerVisibility {
                         profile, true, 0, gameMode, listName, null);
         PacketSender.send(viewerUser, new WrapperPlayServerPlayerInfoUpdate(
                 EnumSet.of(WrapperPlayServerPlayerInfoUpdate.Action.ADD_PLAYER,
+                        WrapperPlayServerPlayerInfoUpdate.Action.UPDATE_DISPLAY_NAME,
                         WrapperPlayServerPlayerInfoUpdate.Action.UPDATE_LISTED),
                 List.of(info)));
     }

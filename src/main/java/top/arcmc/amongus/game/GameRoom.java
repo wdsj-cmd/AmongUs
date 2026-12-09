@@ -121,6 +121,7 @@ public final class GameRoom {
     private final SabotageManager sabotage;
     private final NametagHider nametagHider;
     private final MatchNameplates nameplates;
+    private final MatchTabColors tabColors;
     private final VisionController vision;
     private final KillPreview killPreview;
     private final ChatService chat;
@@ -147,7 +148,6 @@ public final class GameRoom {
     private volatile TaskHandle startTask;
     private volatile int startRemaining;
     private volatile long startedAt;
-    private volatile long killReadyAt;
     private volatile long meetingReadyAt;
 
     // 等待阶段 BossBar：倒计时归零前显示剩余时间与当前人数。
@@ -212,9 +212,10 @@ public final class GameRoom {
         this.ventManager = new VentManager(this, plugin, map, messages, config, scheduler, entities,
                 visibility, freeze, ventClicks);
         this.sabotage = new SabotageManager(this, messages, scheduler, entities, plugin, config);
-        this.cameraManager = new CameraManager(this, plugin, messages, scheduler, freeze, visibility, entities);
+        this.cameraManager = new CameraManager(this, plugin, messages, scheduler, freeze, visibility, entities, config);
         this.nametagHider = amongus == null ? null : amongus.nametagHider();
         this.nameplates = new MatchNameplates(this, scheduler, entities);
+        this.tabColors = new MatchTabColors(this, scheduler);
         this.vision = new VisionController(this, scheduler, visibility,
                 map.visionDistanceOr(config.visionDistance()));
         this.killPreview = new KillPreview(this, scheduler);
@@ -533,16 +534,19 @@ public final class GameRoom {
         return startedAt;
     }
 
-    public boolean isKillReady(long now) {
-        return now >= killReadyAt;
+    public boolean isKillReady(UUID playerId, long now) {
+        PlayerGameState participant = participants.get(playerId);
+        return participant != null && now >= participant.killReadyAt();
     }
 
     public boolean isMeetingReady(long now) {
         return now >= meetingReadyAt;
     }
 
+    /** Round/meeting reset for everyone; a successful kill consumes only the killer's personal timer. */
     public void resetKillCooldown() {
-        killReadyAt = System.currentTimeMillis() + activeSettings().killCooldown() * 1000L;
+        long readyAt = System.currentTimeMillis() + activeSettings().killCooldown() * 1000L;
+        participants.values().forEach(participant -> participant.resetKillCooldown(readyAt));
         killPreview.clearOutlines();
     }
 
@@ -849,6 +853,7 @@ public final class GameRoom {
         if (!ended && state.get() != GameState.WAITING) {
             // forceEnd 在极端异常下也可能失败，至少解除地图锁。
             nameplates.stop();
+            tabColors.stop();
             participants.clear();
             synchronized (queue) {
                 queue.clear();
@@ -1053,6 +1058,8 @@ public final class GameRoom {
         var random = ThreadLocalRandom.current();
         List<Role> assignedRoles = roles.assignRoles(Faction.IMPOSTOR, impostors, active, random);
         assignedRoles.addAll(roles.assignRoles(Faction.CREWMATE, candidates.size() - impostors, active, random));
+        // Hats use seat colors; shuffle roles independently so the first colors cannot identify impostors.
+        Collections.shuffle(assignedRoles, random);
 
         participants.clear();
         removedParticipants.clear();
@@ -1334,7 +1341,7 @@ public final class GameRoom {
             active = activeSettings();
             long now = System.currentTimeMillis();
             startedAt = now;
-            killReadyAt = now + active.killCooldown() * 1000L;
+            resetKillCooldown();
             meetingReadyAt = now + active.meetingStartupCooldown() * 1000L;
             sabotage.onRoundStart(now);
         }
@@ -1389,10 +1396,15 @@ public final class GameRoom {
         cameraManager.prepareDisplays();
         vision.start();
         nameplates.start();
+        tabColors.start();
         killPreview.start();
         if (chat != null) {
             chat.onGameStart(this);
         }
+    }
+
+    public Component tabListName(UUID playerId, Component original) {
+        return tabColors.name(playerId, original);
     }
 
     private void giveGameItems(Player player, PlayerGameState gameState) {
@@ -1422,6 +1434,7 @@ public final class GameRoom {
         }
         sabotage.giveMenuItem(player, gameState);
         giveColorMarker(player, gameState);
+        cameraManager.giveMapItem(player, 4);
     }
 
     private static int meetingButtonSlot(Faction faction) {
@@ -1486,6 +1499,14 @@ public final class GameRoom {
             helmet.setItemMeta(leather);
         }
         player.getInventory().setHelmet(helmet);
+        ItemStack dye = new ItemStack(top.arcmc.amongus.util.PlayerColors.dye(rgb));
+        dye.editMeta(dyeMeta -> {
+            dyeMeta.displayName(Text.upright(messages.component("start.item.color", "color", top.arcmc.amongus.util.PlayerColors.name(rgb)))
+                    .color(net.kyori.adventure.text.format.TextColor.color(rgb)));
+            dyeMeta.lore(Text.uprightLines(List.of(messages.component("start.item.color-lore"))));
+            dyeMeta.getPersistentDataContainer().set(Keys.COLOR_MARKER, PersistentDataType.BYTE, (byte) 1);
+        });
+        player.getInventory().setItem(3, dye);
     }
 
     private ItemStack createGameItem(Material material, String nameKey, List<Component> lore, NamespacedKey key) {
@@ -1513,8 +1534,8 @@ public final class GameRoom {
             return false;
         }
         long now = System.currentTimeMillis();
-        if (!isKillReady(now)) {
-            long remaining = Math.max(1L, (killReadyAt - now + 999L) / 1000L);
+        if (!isKillReady(impostor.getUniqueId(), now)) {
+            long remaining = Math.max(1L, (killerState.killReadyAt() - now + 999L) / 1000L);
             send(impostor, messages.chat("kill.cooldown", "seconds", String.valueOf(remaining)));
             return false;
         }
@@ -1529,7 +1550,7 @@ public final class GameRoom {
     }
 
     Entity killPreviewTarget(Player impostor) {
-        if (eligibleKiller(impostor) == null || !isKillReady(System.currentTimeMillis())) {
+        if (eligibleKiller(impostor) == null || !isKillReady(impostor.getUniqueId(), System.currentTimeMillis())) {
             return null;
         }
         var inventory = impostor.getInventory();
@@ -1556,7 +1577,9 @@ public final class GameRoom {
         Location origin = impostor.getLocation();
         Location eye = impostor.getEyeLocation();
         double bestDistance = range * range;
+        double bestAim = Double.POSITIVE_INFINITY;
         KillTarget closest = null;
+        KillTarget aimed = null;
         for (PlayerGameState targetState : participants.values()) {
             UUID id = targetState.playerId();
             if (id.equals(killerId) || targetState.role().faction() != Faction.CREWMATE
@@ -1573,12 +1596,23 @@ public final class GameRoom {
                 continue;
             }
             double distance = origin.distanceSquared(location);
-            if (distance <= bestDistance && impostor.canSee(entity) && hasClearKillSight(eye, location, entity)) {
-                bestDistance = distance;
-                closest = new KillTarget(targetState, entity);
+            if (distance <= range * range && impostor.canSee(entity) && hasClearKillSight(eye, location, entity)) {
+                KillTarget candidateTarget = new KillTarget(targetState, entity);
+                if (distance <= bestDistance) {
+                    bestDistance = distance;
+                    closest = candidateTarget;
+                }
+                // The crosshair must actually intersect the body; no angular aim assist.
+                var hitbox = new org.bukkit.util.BoundingBox(location.getX() - 0.3D, location.getY(), location.getZ() - 0.3D,
+                        location.getX() + 0.3D, location.getY() + entity.getEyeHeight() + 0.18D, location.getZ() + 0.3D);
+                var hit = hitbox.rayTrace(eye.toVector(), eye.getDirection(), range + 2.0D);
+                if (hit != null) {
+                    double aimDistance = hit.getHitPosition().distanceSquared(eye.toVector());
+                    if (aimDistance < bestAim) { bestAim = aimDistance; aimed = candidateTarget; }
+                }
             }
         }
-        return closest;
+        return aimed != null ? aimed : closest;
     }
 
     private boolean hasClearKillSight(Location eye, Location targetFeet, LivingEntity target) {
@@ -1641,6 +1675,9 @@ public final class GameRoom {
                     || !hasClearKillSight(killer.getEyeLocation(), deathLocation, victimEyeHeight)) {
                 return false;
             }
+            if (!killerState.consumeKillCooldown(System.currentTimeMillis(), activeSettings().killCooldown() * 1000L)) {
+                return false;
+            }
             victimState.setDead(true);
             victimAbilities = roleWithActiveAbilities(victimState);
         }
@@ -1667,7 +1704,7 @@ public final class GameRoom {
             }
         }
 
-        resetKillCooldown();
+        killPreview.clear(killer);
         if (killer != null) {
             scheduler.runAtEntity(killer, () -> {
                 if (killer.isOnline()) {
@@ -2052,6 +2089,7 @@ public final class GameRoom {
         cancelAllQuitGraces();
         vision.stop();
         nameplates.stop();
+        tabColors.stop();
         killPreview.stop();
         ventManager.clearAll();
         cameraManager.clearDisplays();
@@ -2141,7 +2179,6 @@ public final class GameRoom {
         settings.set(defaultSettings);
         debugSolo.set(false);
         startedAt = 0;
-        killReadyAt = 0;
         meetingReadyAt = 0;
         state.set(GameState.WAITING);
     }
@@ -2233,8 +2270,8 @@ public final class GameRoom {
                 return false;
             }
             gameState.setOffline(true);
-            ventManager.onQuit(player);
             Location cameraOrigin = cameraManager.onQuit(player);
+            ventManager.onQuit(player);
             freeze.unfreeze(player);
             boolean saveInventory = seconds > 0 && !gameState.isDead() && gameState.snapshot() != null;
             grace = new QuitGrace(System.currentTimeMillis() + seconds * 1000L,
@@ -2244,6 +2281,7 @@ public final class GameRoom {
         }
         ghostGuard.onQuit(playerId);
         nameplates.forgetPlayer(player);
+        tabColors.forget(player);
         corpses.forgetViewer(this, playerId);
         vision.onViewerQuit(playerId);
         killPreview.forget(playerId);
@@ -2430,6 +2468,7 @@ public final class GameRoom {
         removedParticipants.put(playerId, gameState);
         ghostGuard.onQuit(playerId);
         nameplates.forgetPlayer(player);
+        tabColors.forget(player);
         corpses.forgetViewer(this, playerId);
         QuitGrace grace = quitGraceTasks.remove(playerId);
         if (grace != null) {

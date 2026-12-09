@@ -132,6 +132,8 @@ public final class MeetingManager {
             }
             return false;
         }
+        // Snapshot physical bodies/vents before cameras or meeting teleports move the players.
+        room.cameraManager().rememberMeetingPositions();
         // 会议开始：所有在管道里的伪装者强制退出并恢复可见。
         room.ventManager().exitAll(false);
         room.ventManager().clearHighlights();
@@ -488,7 +490,7 @@ public final class MeetingManager {
         }
 
         if (target != null) {
-            scheduler.runAtEntity(target, () -> {
+            scheduler.runAtEntity(target, () -> room.cameraManager().returnToConsole(target, () -> {
                 freeze.unfreeze(target);
                 target.setGameMode(GameMode.SPECTATOR);
                 target.setInvulnerable(true);
@@ -499,7 +501,7 @@ public final class MeetingManager {
                     PlayerWorldBorder.reset(target);
                 }
                 target.sendMessage(messages.chat("meeting.ejected-victim"));
-            });
+            }));
             visibility.hideFrom(target, aliveViewers);
         }
 
@@ -521,13 +523,13 @@ public final class MeetingManager {
                 continue;
             }
             if (state.isDead()) {
-                scheduler.runAtEntity(player, player::closeInventory);
+                scheduler.runAtEntity(player, () -> room.cameraManager().returnToConsole(player, player::closeInventory));
             } else {
-                scheduler.runAtEntity(player, () -> {
+                scheduler.runAtEntity(player, () -> room.cameraManager().returnToConsole(player, () -> {
                     freeze.unfreeze(player);
                     room.refreshMeetingButton(player, state);
                     player.closeInventory();
-                });
+                }));
             }
         }
 

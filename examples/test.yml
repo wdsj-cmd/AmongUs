@@ -1,23 +1,35 @@
 # 测试服一次性测试地图（虚空世界 far 区域）
-# 该文件仅作为搭建示例；实际运行时放在 plugins/amongus/maps/<ID>.yml
-index: 0
-display-name: "<gold>测试地图"
-enabled: true
-icon: grass_block
-world: world
+# 文件名（不含 .yml）就是地图 ID。
+index: 0 # 菜单按 index 从小到大排地图，相同则按地图 ID 排序。
+display-name: "<gold>测试地图" # 菜单显示名，支持 MiniMessage。
+enabled: true # 改成 false 可停用整张地图。
+icon: grass_block  #图标
+world: world  #所属世界
+
+# 房间悬浮字的位置，格式为 [x, y, z]。与 test2 的悬浮字分开放置。
+# 世界继承地图的 world。省略 text 时，文字使用地图的 display-name。
+room-label:
+  location: [1055.5, 103, 1055.5]
+  text: "<gold>欢迎来到测试地图" # 保留两格缩进，即可使用自定义文字。
 
 # 对局内存活玩家互相可见的距离（格），允许 0 到 128。0 表示不限制。
 # 删除此项可继承主配置 config.yml 的 vision-distance，默认 16 格。
 vision-distance: 16
 
-region:
-  pos1: [1000, 95, 1000]
-  pos2: [1060, 115, 1060]
+# pos1 和 pos2 是地图区域的两个对角，坐标格式为 [x, y, z]。
+region:   #地图区域范围
+  pos1: [1000, 95, 1000]  #第一个点
+  pos2: [1060, 115, 1060] #第二个点
 
-min-players: 3
-max-players: 15
+# 开局人数下限取本地图和 config.yml 的 min-players 中较大的值。
+min-players: 3   #最少开启人数
+max-players: 15  #最多玩家上限
 
-spawn-points:
+# 每条记录用 [x, y, z, yaw, pitch]，最后两项是水平朝向和俯仰角。
+# yaw 为 0 时朝南（+Z），90 朝西，180 朝北，-90 朝东。
+# pitch 为 0 时平视，正值向下看，负值向上看。游戏内可按 F3 查看角度。
+# 至少提供 max-players 个入场点，避免满员时缺少出生位置。
+spawn-points:   #入场位置
   - [1005.5, 100, 1005.5, 0, 0]
   - [1010.5, 100, 1005.5, 0, 0]
   - [1020.5, 100, 1005.5, 0, 0]
@@ -34,26 +46,43 @@ spawn-points:
   - [1025.5, 100, 1055.5, 180, 0]
   - [1015.5, 100, 1055.5, 180, 0]
 
-meeting:
+meeting: #可主动触发会议的区域
+  # 在这个范围内右键会议按钮可尝试主动开会。
+  # 开会时，存活玩家会传送到各自开局分到的入场点。
   trigger-region:
     pos1: [1025, 100, 1025]
     pos2: [1035, 106, 1035]
 
 # 死者（旁观）做任务时需要站立的秒数（地图级覆盖）
+# 省略 stand-seconds 或填 0 时，使用 config.yml 的 dead-task.stand-seconds。
 dead-task:
-  stand-seconds: 10
+  stand-seconds: 35
 
 tasks:
-  # 数据下载/上传每步读条秒数（地图级覆盖；不写则用 config.yml）
+  # 每个候选公共任务每局抽一次，填 0 到 100 的整数百分比。落空的名额用普通任务补齐。
+  common-chance: 50
+  # 数据下载/上传每阶段 GUI 倒计时秒数（地图级覆盖；不写则用 config.yml）
+  # 关闭上传/下载界面会中断当前阶段；已经完成的上一步会保留。
   data-transfer-seconds: 10
+  # 扫描任务读条秒数（任务点自己的 wait-seconds 优先）
+  scan-seconds: 8
+  # 检验样本读条秒数（任务点自己的 wait-seconds 优先）
+  sample-seconds: 5
 
   points:
-    - id: common_wires
-      type: wires
-      category: common
-      area: "餐厅"
-      location: [1010, 100, 1030]
-      display-name: "公共维修"
+    # type 可用 password、wires、sequence、data_transfer、swipe、manifold、
+    # shields、sample、divert、scan、asteroid、heading、course、waste、refuel。
+    # location 用 [x, y, z] 指定玩家要交互的任务点，建议放在 region 内。
+    # display-name 是任务列表和指引中显示的任务名，area 是地图上的区域名。
+    # 用 next-point 连接长任务的多个步骤，值是下一步的 id。
+    # 被引用的任务点用作后续步骤，最后一步省略 next-point。任务链最多 16 段，且不能成环。
+    # data_transfer、scan、sample 可在单个任务点加 wait-seconds 覆盖地图默认时间。
+    - id: common_wires #id是唯一的，一个任务用一个id，不能混用
+      type: wires    #任务类型，也就是这个是什么任务，这里的示范文件时所有的任务都列出来的
+      category: common  #属于什么任务，公共/短任务/长任务， common/short/long
+      area: "餐厅" #房间名称
+      location: [1010, 100, 1030] #任务位置
+      display-name: "公共维修" #显示名称
 
     - id: password_1
       type: password
@@ -90,6 +119,79 @@ tasks:
       area: "仓库"
       location: [1030, 100, 1050]
       display-name: "上传数据"
+      next-point: archive_c
+
+    - id: archive_c
+      type: data_transfer
+      category: long
+      area: "档案室"
+      location: [1015, 100, 1040]
+      display-name: "归档数据"
+
+    # ---------------- 新增任务类型示例 ----------------
+
+    - id: swipe_1
+      type: swipe
+      category: short
+      area: "餐厅"
+      location: [1005, 100, 1015]
+      display-name: "刷卡验证"
+
+    - id: manifold_1
+      type: manifold
+      category: short
+      area: "电力室"
+      location: [1015, 100, 1015]
+      display-name: "解锁舱门"
+
+    - id: shields_1
+      type: shields
+      category: short
+      area: "护盾室"
+      location: [1025, 100, 1015]
+      display-name: "启动护盾"
+
+    - id: sample_1
+      type: sample
+      category: short
+      area: "医疗室"
+      location: [1035, 100, 1015]
+      display-name: "检验样本"
+      # wait-seconds: 8        # 可选，优先级高于地图 sample-seconds
+
+    - id: divert_a
+      type: divert
+      category: long
+      area: "配电室"
+      location: [1045, 100, 1015]
+      display-name: "打开配电开关"
+      next-point: divert_b
+
+    - id: divert_b
+      type: divert
+      category: long
+      area: "仓库"
+      location: [1055, 100, 1015]
+      display-name: "接通电力"
+
+    - id: scan_1
+      type: scan
+      category: short
+      area: "医疗室"
+      location: [1005, 100, 1040]
+      display-name: "提交扫描"
+      # wait-seconds: 8        # 可选，不写则用地图 scan-seconds
+
+    - id: asteroid_1
+      type: asteroid
+      category: short
+      area: "武器室"
+      location: [1035, 100, 1025]
+      display-name: "击落陨石"
+      # 爆炸特效位置，可写多条，每次点击轮流播放
+      explosions:
+        - [1005, 100, 1035]
+        - [1055, 100, 1045]
 
     # 航向和航线为短任务，垃圾处理与引擎补给借助 next-point 串成两步。
     # 排放废料、交付燃料时的粒子在最后一步的 location 播放，受房间任务可视化开关控制。
@@ -139,7 +241,7 @@ tasks:
 
 # ============================================================
 # 测试地图破坏点
-# - location 用 [x, y, z] 整数坐标。先在 y=99 铺测试地板，终端放在其上方 y=100。
+# - location 用 [x, y, z] 整数坐标。测试区地板在 y=99，终端放在其上方 y=100。
 # - 设施被破坏后，右键发光终端或其正下方的地板，打开修复界面。
 # - 复制到其他地图时，把所有门区和终端放进该地图的 region，且坐标不要重叠。
 # - 设施可以用 enabled: false 单独关闭。删掉一条 doors 记录就会移除对应的关门选项。
@@ -155,9 +257,13 @@ sabotage:
     id: "minecraft:entity.ender_dragon.growl"
     # 音量允许小数。1.0 为原音量，0 为静音，默认 0.85。
     volume: 0.85
-  # 每条记录对应菜单里的一个开关。pos1/pos2、pos3/pos4 依次定义各门区的两个对角。
-  # 同一开关下的门共用 material 和 duration-seconds，到时一起打开。
-  # 每个开关合计最多 128 格。测试时可分别走向两扇门，也可穿过中间的空隙。
+  # 每条记录对应菜单里的一个开关，id 在本地图的开关列表中必须唯一。
+  # 从 pos1 开始连续两两配对，pos1/pos2 是第一扇门，pos3/pos4 是第二扇门，后面以此类推。
+  # 每对是一个门区的两个对角，包含两端。把门区放在通道开口处。
+  # 同组门共用 material 和 duration-seconds，到时一起打开，组内门区合计最多 128 格。
+  # material 使用实心方块 ID，省略时默认 iron_block。
+  # duration-seconds 使用 1 至 3600 的整数秒，省略时默认 10 秒。
+  # 测试时可分别走向两扇门，也可穿过中间的空隙。
   # cooldown-seconds 从门打开时开始计时，同一开关共用，默认 15 秒。设为 0 可立即再次关门。
   # 反应堆、氧气或通信故障期间暂停新的关门操作。
   doors:
@@ -177,12 +283,14 @@ sabotage:
       material: iron_block
       duration-seconds: 12
       cooldown-seconds: 20
+  # 灯光故障会让存活船员获得黑暗和失明。
   # 电力室只有一处。打开界面中的全部五个开关即可恢复照明。
   lights:
     enabled: true
     display-name: "电力室修灯终端"
     location: [1051, 100, 1030]
   # 两名存活玩家各操作一处。先按下的人保持界面开启，关闭界面会释放按钮。
+  # 倒计时归零时伪装者获胜。归零前成功报告尸体并开启会议会解除故障。
   reactor:
     enabled: true
     countdown-seconds: 30
@@ -192,6 +300,7 @@ sabotage:
       - display-name: "反应堆南侧终端"
         location: [1010, 100, 1036]
   # 两处各有自己的四位密码，每处分别输对一次即可。一人可以先后完成两处。
+  # 倒计时归零时伪装者获胜。归零前成功报告尸体并开启会议会解除故障。
   oxygen:
     enabled: true
     countdown-seconds: 45
@@ -210,10 +319,11 @@ sabotage:
 # 伪装者管道
 #
 # - display-name：管道显示名称（支持 MiniMessage，不写则显示 id）
+# - id 必须在本地图的管道点中唯一。
 # - location：管道入口坐标
 # - links：相连的管道 id，会自动双向补全（A 写 B，B 也能回 A）
 # - 只有存活的伪装者能看到入口高亮；进入后原地冻结、对其他人隐身
-# - 进入后：快捷栏从左到右排列退出铁门和可用的切换物品。
+# - 进入后：第 5 格河豚离开、第 6 格弩上一个、第 7 格箭下一个
 # ============================================================
 # 监控台和摄像头只在对局中使用。摄像头按下面的顺序循环，可增删列表项。
 cameras:
@@ -251,3 +361,56 @@ vents:
       display-name: "仓库管道"
       location: [1035, 100, 1055]
       links: [vent_electrical]
+
+# 空地图按钮：所有存活玩家可右键俯视，原地留下可被击杀的假体。
+# 私人光柱标记自己的身体位置；会议中显示开会前的位置，退出仍回会议座位。
+# location 是眼睛坐标 [x, y, z, yaw, pitch]；pitch=90 垂直向下，0 平视。
+# yaw/pitch 只作为进入/切换镜头时的初始朝向，查看地图时可以自由转头。
+# x/z 必须在 region 内，Y 可高于 region，但请放在世界可用高度内。
+# 可增加多个 points，查看时用前三格按钮切换；按实际地图屋顶和高度调整。
+# vent-point 是管道内专用固定镜头；管道按钮不变，光柱仅本人可见。
+# enabled: false 可关闭本地图的空地图按钮；不配置 map-view 也保持关闭。
+map-view:
+  enabled: true
+  points:
+    - id: whole
+      room: "全图俯视"
+      location: [1030.5, 150, 1030.5, 0, 90]
+    - id: angled
+      room: "反向俯视"
+      location: [1030.5, 140, 1030.5, 180, 90]
+  vent-point: [1030.5, 150, 1030.5, 0, 90]
+
+  # 俯视专用房间名：只在打开地图时显示，原有门口常驻悬浮字继续独立配置。
+  # 初始文字位置按现有任务区域归纳，可按实际房间中心单独调整。
+  # 最简配置只需 name 和 label-location: [x, y, z]；scale 默认 8，并按观看距离补偿大小。
+  # 房间范围可选：同时写 pos1 / pos2（整数方块坐标）；不填文字坐标时取范围中心上方。
+  rooms:
+    - name: "<gold><bold>餐厅"
+      label-location: [1020.3, 107.0, 1016.5]
+    - name: "<gold><bold>电力室"
+      label-location: [1017.5, 107.0, 1012.5]
+    - name: "<gold><bold>储藏室"
+      label-location: [1010.0, 107.0, 1050.0]
+    - name: "<gold><bold>控制室"
+      label-location: [1050.0, 107.0, 1050.0]
+    - name: "<gold><bold>仓库"
+      label-location: [1045.8, 107.0, 1035.5]
+    - name: "<gold><bold>档案室"
+      label-location: [1015.0, 107.0, 1040.0]
+    - name: "<gold><bold>护盾室"
+      label-location: [1025.0, 107.0, 1015.0]
+    - name: "<gold><bold>医疗室"
+      label-location: [1020.0, 107.0, 1027.5]
+    - name: "<gold><bold>配电室"
+      label-location: [1045.0, 107.0, 1015.0]
+    - name: "<gold><bold>武器室"
+      label-location: [1035.0, 107.0, 1025.0]
+    - name: "<gold><bold>导航室"
+      label-location: [1014.0, 107.0, 1006.0]
+    - name: "<gold><bold>上引擎室"
+      label-location: [1023.0, 107.0, 1044.0]
+  # 可选范围示例（根据真实墙体修改后，放到某个房间条目中）：
+  #   pos1: [房间最小X, 房间最小Y, 房间最小Z]
+  #   pos2: [房间最大X, 房间最大Y, 房间最大Z]
+  #   scale: 8.0

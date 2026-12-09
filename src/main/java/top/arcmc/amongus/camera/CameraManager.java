@@ -7,6 +7,7 @@ import com.github.retrooper.packetevents.util.Vector3f;
 import io.github.retrooper.packetevents.util.SpigotConversionUtil;
 import io.papermc.paper.datacomponent.item.ResolvableProfile;
 import net.kyori.adventure.text.Component;
+import net.kyori.adventure.sound.Sound;
 import org.bukkit.Bukkit;
 import org.bukkit.Chunk;
 import org.bukkit.Location;
@@ -20,6 +21,7 @@ import org.bukkit.inventory.ItemStack;
 import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.plugin.java.JavaPlugin;
 import top.arcmc.amongus.config.Messages;
+import top.arcmc.amongus.config.PluginConfig;
 import top.arcmc.amongus.game.FreezeController;
 import top.arcmc.amongus.game.GameRoom;
 import top.arcmc.amongus.game.GameState;
@@ -34,6 +36,7 @@ import top.arcmc.amongus.sabotage.SabotageManager;
 import top.arcmc.amongus.scheduler.SchedulerAdapter;
 import top.arcmc.amongus.scheduler.TaskHandle;
 import top.arcmc.amongus.util.Keys;
+import top.arcmc.amongus.util.PlayerColors;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -80,6 +83,14 @@ public final class CameraManager {
         final boolean collidable;
         volatile int view = -1;
         volatile CameraConfig.Camera lockedView;
+        List<CameraConfig.Camera> views;
+        boolean overview;
+        boolean ventMap;
+        boolean meetingMap;
+        Location markerLocation;
+        VirtualEntity label;
+        final List<VirtualEntity> beacon = new ArrayList<>();
+        final List<VirtualEntity> roomLabels = new ArrayList<>();
         Component viewingStatus;
         TaskHandle statusTimer;
         boolean moving;
@@ -108,11 +119,13 @@ public final class CameraManager {
     private final PlayerVisibility visibility;
     private final VirtualEntityManager entities;
     private final CameraConfig config;
+    private final PluginConfig pluginConfig;
     private final Map<UUID, Session> sessions = new ConcurrentHashMap<>();
+    private volatile Map<UUID, Location> meetingPositions = Map.of();
     private volatile Displays displays;
 
     public CameraManager(GameRoom room, JavaPlugin plugin, Messages messages, SchedulerAdapter scheduler,
-                         FreezeController freeze, PlayerVisibility visibility, VirtualEntityManager entities) {
+                         FreezeController freeze, PlayerVisibility visibility, VirtualEntityManager entities, PluginConfig pluginConfig) {
         this.room = room;
         this.plugin = plugin;
         this.messages = messages;
@@ -121,15 +134,142 @@ public final class CameraManager {
         this.visibility = visibility;
         this.entities = entities;
         this.config = room.map().cameras();
+        this.pluginConfig = pluginConfig;
     }
 
     public boolean isWatching(UUID id) {
         return sessions.containsKey(id);
     }
 
+    public boolean isVentMap(UUID id) {
+        Session session = sessions.get(id);
+        return session != null && session.ventMap;
+    }
+
+    public boolean canTravelVent(UUID id) {
+        if (freeze.isTeleporting(id)) return false;
+        Session session = sessions.get(id);
+        return session == null || !session.ventMap || !session.moving && !session.ending;
+    }
+
+    /** Queue these snapshots before any meeting cleanup/teleport on the same owning entities. */
+    public void rememberMeetingPositions() {
+        Map<UUID, Location> positions = new ConcurrentHashMap<>();
+        meetingPositions = positions;
+        for (PlayerGameState state : room.participantStates()) {
+            Player player = state.player();
+            if (player == null) continue;
+            Runnable capture = () -> {
+                if (meetingPositions != positions || room.state() != GameState.MEETING
+                        || room.participant(state.playerId()) != state || !player.isOnline()
+                        || Bukkit.getPlayer(state.playerId()) != player) return;
+                Location at = room.ventManager().currentLocation(state.playerId());
+                if (at == null) at = bodyLocation(state.playerId());
+                positions.put(state.playerId(), (at == null ? player.getLocation() : at).clone());
+            };
+            // exitAll performs owned exits inline, so owned snapshots must also run now.
+            if (scheduler.isOwnedByCurrentRegion(player)) capture.run();
+            else scheduler.runAtEntity(player, capture);
+        }
+    }
+
+    public void giveMapItem(Player player, int slot) {
+        if (config.mapPoints().isEmpty()) return;
+        ItemStack item = ItemBuilder.of(Material.MAP).name(messages.component("map-view.item"))
+                .lore(List.of(messages.component("map-view.item-lore"))).hideAll().build();
+        item.editMeta(meta -> meta.getPersistentDataContainer().set(Keys.MAP_VIEW, PersistentDataType.BYTE, (byte) 1));
+        player.getInventory().setItem(slot, item);
+    }
+
+    /** Only the owner receives these full-bright beacon-style display columns. */
+    public void updateVentBeacon(Player player) {
+        Session session = sessions.get(player.getUniqueId());
+        if (session == null || !session.ventMap || session.ending) return;
+        updateMapBeacon(player, session);
+    }
+
+    private void updateMapBeacon(Player player, Session session) {
+        if (!session.overview || session.ending) return;
+        for (VirtualEntity beam : session.beacon) entities.destroy(beam);
+        session.beacon.clear();
+        Location vent = session.ventMap ? room.ventManager().currentLocation(player.getUniqueId()) : session.markerLocation;
+        if (vent == null) return;
+        // Display spawn rotation rotates its scaled Y axis too. Body look angles must
+        // never be inherited by a world-vertical location marker.
+        vent = vent.clone();
+        vent.setYaw(0);
+        vent.setPitch(0);
+        CameraConfig.Camera view = session.lockedView == null ? session.views.getFirst() : session.lockedView;
+        float height = (float) Math.max(1, Math.min(18, (view.view().y() - vent.getY()) * 0.35D));
+        int color = session.meetingMap ? 0xFFD700 : 0x00FFFF;
+        for (float width : List.of(0.50F, 1.20F)) {
+            var data = SpigotConversionUtil.fromBukkitBlockData((width < 1.0F ? Material.SEA_LANTERN : Material.CYAN_STAINED_GLASS).createBlockData());
+            VirtualEntity beam = entities.create(EntityTypes.BLOCK_DISPLAY, vent.clone().add(-width / 2, 0, -width / 2), List.of(
+                    new EntityData<>(0, EntityDataTypes.BYTE, (byte) 0x40),
+                    new EntityData<>(12, EntityDataTypes.VECTOR3F, new Vector3f(width, height, width)),
+                    new EntityData<>(16, EntityDataTypes.INT, 0x00F000F0),
+                    new EntityData<>(17, EntityDataTypes.FLOAT, 8.0F),
+                    new EntityData<>(22, EntityDataTypes.INT, color),
+                    new EntityData<>(23, EntityDataTypes.BLOCK_STATE, data.getGlobalId())));
+            session.beacon.add(beam);
+            beam.spawnFor(player);
+        }
+        int base = SpigotConversionUtil.fromBukkitBlockData(Material.GOLD_BLOCK.createBlockData()).getGlobalId();
+        for (boolean alongX : List.of(true, false)) {
+            float x = alongX ? 3.0F : 0.35F;
+            float z = alongX ? 0.35F : 3.0F;
+            VirtualEntity cross = entities.create(EntityTypes.BLOCK_DISPLAY, vent.clone().add(-x / 2, 0.1D, -z / 2), List.of(
+                    new EntityData<>(0, EntityDataTypes.BYTE, (byte) 0x40),
+                    new EntityData<>(12, EntityDataTypes.VECTOR3F, new Vector3f(x, 0.1F, z)),
+                    new EntityData<>(16, EntityDataTypes.INT, 0x00F000F0),
+                    new EntityData<>(17, EntityDataTypes.FLOAT, 8.0F),
+                    new EntityData<>(22, EntityDataTypes.INT, color),
+                    new EntityData<>(23, EntityDataTypes.BLOCK_STATE, base)));
+            session.beacon.add(cross);
+            cross.spawnFor(player);
+        }
+        String key = session.ventMap ? "map-view.marker-vent" : session.meetingMap ? "map-view.marker-meeting" : "map-view.marker-self";
+        Location caption = vent.clone().add(0, Math.max(4, Math.min(12, height * 0.1D)), 0);
+        float captionScale = mapTextScale(player, caption, 8.0F);
+        VirtualEntity label = entities.create(EntityTypes.TEXT_DISPLAY, caption, List.of(
+                new EntityData<>(12, EntityDataTypes.VECTOR3F, new Vector3f(captionScale, captionScale, captionScale)),
+                new EntityData<>(15, EntityDataTypes.BYTE, (byte) 3),
+                new EntityData<>(16, EntityDataTypes.INT, 0x00F000F0),
+                new EntityData<>(17, EntityDataTypes.FLOAT, 8.0F),
+                new EntityData<>(23, EntityDataTypes.ADV_COMPONENT, messages.component(key)),
+                new EntityData<>(25, EntityDataTypes.INT, 0x99000000),
+                new EntityData<>(27, EntityDataTypes.BYTE, (byte) 3)));
+        session.beacon.add(label);
+        label.spawnFor(player);
+    }
+
+    public void toggleMap(Player player) {
+        UUID id = player.getUniqueId();
+        Session existing = sessions.get(id);
+        if (existing != null) {
+            if (existing.overview && !existing.ending) stop(player, true, null);
+            return;
+        }
+        PlayerGameState state = room.participant(id);
+        boolean vent = room.ventManager().isVenting(id);
+        boolean meeting = room.state() == GameState.MEETING && room.meetingManager().isActive();
+        if (config.mapPoints().isEmpty() || room.state() != GameState.PLAYING && !meeting || state == null
+                || state.isDead() || state.isOffline() || player.getWorld() != room.map().world()
+                || freeze.isFrozen(id) && !vent && !meeting || freeze.isTeleporting(id)) return;
+        synchronized (state) {
+            if (state.isDead() || state.isOffline() || room.participant(id) != state || isWatching(id)) return;
+            if (!meeting && room.sabotage().communicationsDown()) {
+                sendCameraStatus(player, messages.chat("camera.communications-down"));
+                return;
+            }
+            startSession(player, vent ? room.ventManager().currentLocation(id) : player.getLocation(), true, vent);
+        }
+    }
+
     public CameraConfig.Camera lockedView(UUID id) {
         Session session = sessions.get(id);
-        return session == null ? null : session.lockedView;
+        // Overview angles are only the initial orientation; monitoring cameras stay locked.
+        return session == null || session.overview ? null : session.lockedView;
     }
 
     public void refreshFlightLock(Player player) {
@@ -185,20 +325,41 @@ public final class CameraManager {
                 return;
             }
             if (room.sabotage().communicationsDown()) {
-                player.sendActionBar(messages.chat("camera.communications-down"));
+                sendCameraStatus(player, messages.chat("camera.communications-down"));
                 return;
             }
-            Location origin = player.getLocation();
+            startSession(player, player.getLocation(), false, false);
+        }
+    }
+
+    private void startSession(Player player, Location origin, boolean overview, boolean ventMap) {
+            if (origin == null) return;
+            // A frozen, gravity-free mannequin cannot finish the jump the player was making.
+            // Resolve its feet before saving any gameplay/return/label coordinates.
+            if (!ventMap && room.state() != GameState.MEETING) {
+                origin = groundedBodyLocation(origin);
+                if (origin == null) {
+                    sendCameraStatus(player, messages.chat("camera.ground-required"));
+                    return;
+                }
+            }
+            UUID id = player.getUniqueId();
             Session session;
-            retainBodyChunk(new BodyChunk(origin));
+            if (!ventMap) retainBodyChunk(new BodyChunk(origin));
             try {
-                session = new Session(player, origin, spawnBody(player, origin));
+                session = new Session(player, origin, ventMap ? null : spawnBody(player, origin));
             } catch (RuntimeException exception) {
-                releaseBodyChunk(new BodyChunk(origin));
+                if (!ventMap) releaseBodyChunk(new BodyChunk(origin));
                 plugin.getLogger().log(java.util.logging.Level.WARNING, "无法创建监控假体", exception);
-                player.sendActionBar(messages.chat("camera.unavailable"));
+                sendCameraStatus(player, messages.chat("camera.unavailable"));
                 return;
             }
+            session.overview = overview;
+            session.ventMap = ventMap;
+            session.meetingMap = overview && room.state() == GameState.MEETING;
+            session.markerLocation = (session.meetingMap ? meetingPositions.getOrDefault(id, origin) : origin).clone();
+            session.views = overview ? ventMap ? List.of(config.ventMapPoint()) : config.mapPoints() : config.points();
+            if (!ventMap) session.label = createBodyLabel(player, origin);
             sessions.put(id, session);
             room.visionController().onTargetUnavailable(id);
             visibility.hideFrom(player, List.copyOf(Bukkit.getOnlinePlayers()));
@@ -208,17 +369,80 @@ public final class CameraManager {
             player.setAllowFlight(true);
             refreshFlightLock(player);
             var inventory = player.getInventory();
-            HotbarSnapshot.clearAfter(inventory, NEXT_SLOT);
+            if (!ventMap) HotbarSnapshot.clearAfter(inventory, NEXT_SLOT);
             // Leave the hand empty until the player chooses a control.
-            inventory.setHeldItemSlot(NEXT_SLOT + 1);
+            if (!ventMap) inventory.setHeldItemSlot(NEXT_SLOT + 1);
             freeze.freeze(player, origin);
             session.statusTimer = scheduler.runAtEntityTimer(player, () -> {
-                if (sessions.get(id) == session && player.isOnline() && room.state() == GameState.PLAYING) {
-                    player.sendActionBar(session.viewingStatus);
+                if (sessions.get(id) == session && player.isOnline() && viewingPhase(session)) {
+                    sendCameraStatus(player, session.viewingStatus);
+                    refreshBodyLabel(session);
                 }
             }, STATUS_REFRESH_TICKS, STATUS_REFRESH_TICKS);
             moveTo(player, session, 0);
+    }
+
+    private Location groundedBodyLocation(Location origin) {
+        World world = origin.getWorld();
+        double highest = Double.NEGATIVE_INFINITY;
+        double minX = origin.getX() - 0.3D, maxX = origin.getX() + 0.3D;
+        double minZ = origin.getZ() - 0.3D, maxZ = origin.getZ() + 0.3D;
+        int bottom = Math.max(world.getMinHeight(), (int)Math.floor(origin.getY() - 4.0D) - 1);
+        int top = Math.min(world.getMaxHeight() - 1, (int)Math.floor(origin.getY() + 1e-6D));
+        // Use the whole foot area: point rays can miss a fence/post under the edge of a player.
+        for (int x = (int)Math.floor(minX); x <= (int)Math.floor(maxX - 1e-6D); x++) {
+            for (int z = (int)Math.floor(minZ); z <= (int)Math.floor(maxZ - 1e-6D); z++) {
+                Location column = new Location(world, x, origin.getY(), z);
+                if (scheduler.isFolia() && !Bukkit.isOwnedByCurrentRegion(column)) continue;
+                for (int y = top; y >= bottom; y--) {
+                    for (var box : world.getBlockAt(x, y, z).getCollisionShape().getBoundingBoxes()) {
+                        double surface = y + box.getMaxY();
+                        if (surface > origin.getY() + 1e-6D || surface < origin.getY() - 4.0D) continue;
+                        if (x + box.getMaxX() > minX && x + box.getMinX() < maxX
+                                && z + box.getMaxZ() > minZ && z + box.getMinZ() < maxZ) {
+                            highest = Math.max(highest, surface);
+                        }
+                    }
+                }
+            }
         }
+        if (!Double.isFinite(highest)) return null;
+        Location feet = origin.clone();
+        feet.setY(highest);
+        return feet;
+    }
+
+    private VirtualEntity createBodyLabel(Player player, Location origin) {
+        PlayerGameState state = room.participant(player.getUniqueId());
+        Component name = Component.text(player.getName());
+        if (state != null && state.markerColor() >= 0) name = name.append(Component.newline()).append(PlayerColors.label(state.markerColor()));
+        return entities.create(EntityTypes.TEXT_DISPLAY, origin.clone().add(0, 2.25D, 0), List.of(
+                new EntityData<>(15, EntityDataTypes.BYTE, (byte) 3),
+                new EntityData<>(23, EntityDataTypes.ADV_COMPONENT, name),
+                new EntityData<>(25, EntityDataTypes.INT, 0),
+                new EntityData<>(27, EntityDataTypes.BYTE, (byte) 1)));
+    }
+
+    private void refreshBodyLabel(Session session) {
+        if (session.body == null || session.label == null || session.bodyRemoved.get()) return;
+        scheduler.runAtEntity(session.body, () -> {
+            var tracked = session.body.getTrackedBy().stream().map(Player::getUniqueId).collect(java.util.stream.Collectors.toSet());
+            for (PlayerGameState state : room.participantStates()) {
+                Player viewer = state.player();
+                if (viewer == null) continue;
+                scheduler.runAtEntity(viewer, () -> {
+                    if (session.bodyRemoved.get() || !viewer.isOnline() || state.isOffline()
+                            || room.participant(state.playerId()) != state || Bukkit.getPlayer(state.playerId()) != viewer) return;
+                    boolean visible = tracked.contains(state.playerId()) && viewer.canSee(session.body)
+                            && viewer.getWorld() == session.bodyLocation.getWorld()
+                            && (state.isDead() || room.visionController().allowsDistance(state.role().faction(),
+                                    viewer.getLocation().distanceSquared(session.bodyLocation)))
+                            && (state.isDead() || state.role().faction() != top.arcmc.amongus.role.Faction.CREWMATE
+                                    || !room.sabotage().lightsDown() || viewer.getLocation().distanceSquared(session.bodyLocation) <= 16);
+                    if (visible) session.label.spawnFor(viewer); else session.label.destroyFor(viewer);
+                });
+            }
+        });
     }
 
     private Mannequin spawnBody(Player player, Location origin) {
@@ -258,16 +482,16 @@ public final class CameraManager {
 
     public boolean handleSlot(Player player, int slot) {
         Session session = sessions.get(player.getUniqueId());
-        if (session == null || slot < EXIT_SLOT || slot > lastControlSlot()) {
+        if (session == null || session.ventMap || slot < EXIT_SLOT || slot > lastControlSlot(session)) {
             return false;
         }
         if (slot == EXIT_SLOT) {
             if (!session.ending) {
-                stop(player, true, () -> player.sendActionBar(messages.chat("camera.exited")));
+                stop(player, true, () -> sendCameraStatus(player, messages.chat("camera.exited")));
             }
-        } else if (!session.moving && !session.ending && session.view >= 0 && room.state() == GameState.PLAYING) {
-            int direction = slot == PREVIOUS_SLOT && lastControlSlot() == NEXT_SLOT ? -1 : 1;
-            int next = neighbor(session.view, direction, config.points().size());
+        } else if (!session.moving && !session.ending && session.view >= 0 && viewingPhase(session)) {
+            int direction = slot == PREVIOUS_SLOT && lastControlSlot(session) == NEXT_SLOT ? -1 : 1;
+            int next = neighbor(session.view, direction, session.views.size());
             if (next != session.view) {
                 moveTo(player, session, next);
             }
@@ -275,18 +499,27 @@ public final class CameraManager {
         return true;
     }
 
-    private int lastControlSlot() {
-        return Math.min(NEXT_SLOT, config.points().size() - 1);
+    private int lastControlSlot(Session session) {
+        return Math.min(NEXT_SLOT, session.views.size() - 1);
     }
 
     private static int neighbor(int view, int direction, int count) {
         return Math.floorMod(view + direction, count);
     }
 
+    private boolean viewingPhase(Session session) {
+        return room.state() == (session.meetingMap ? GameState.MEETING : GameState.PLAYING);
+    }
+
     private void moveTo(Player player, Session session, int index) {
-        CameraConfig.Camera camera = config.points().get(index);
+        CameraConfig.Camera camera = session.views.get(index);
         Location view = camera.viewLocation(session.bodyLocation.getWorld());
         Location feet = view.subtract(0.0D, player.getEyeHeight(true), 0.0D);
+        if (feet.getY() < feet.getWorld().getMinHeight() || feet.getY() + player.getEyeHeight(true) >= feet.getWorld().getMaxHeight()) {
+            sendCameraStatus(player, messages.chat("camera.unavailable"));
+            stop(player, true, null);
+            return;
+        }
         session.lockedView = null;
         session.moving = true;
         updateControls(player, session, index);
@@ -297,8 +530,8 @@ public final class CameraManager {
             session.moving = false;
             if (session.ending) {
                 finishStop(player, session);
-            } else if (!success || room.state() != GameState.PLAYING || room.sabotage().communicationsDown()) {
-                player.sendActionBar(messages.chat("camera.unavailable"));
+            } else if (!success || !viewingPhase(session) || !session.meetingMap && room.sabotage().communicationsDown()) {
+                sendCameraStatus(player, messages.chat("camera.unavailable"));
                 stop(player, true, null);
             } else {
                 attach(player, session, index);
@@ -308,28 +541,78 @@ public final class CameraManager {
 
     private synchronized void attach(Player player, Session session, int index) {
         Displays current = displays;
-        if (current == null || sessions.get(player.getUniqueId()) != session) {
+        if ((!session.overview && current == null) || sessions.get(player.getUniqueId()) != session) {
             stop(player, true, null);
             return;
         }
         int previousView = session.view;
         session.view = index;
+        if (session.overview && previousView < 0) {
+            Sound sound = pluginConfig.mapOpenSound();
+            if (sound.volume() > 0) player.playSound(sound, Sound.Emitter.self());
+        }
         // Keeping the local player as the camera preserves the client's normal item hotbar.
-        session.lockedView = config.points().get(index);
-        current.cameras().get(index).entity().destroyFor(player);
-        updateGlow(previousView);
-        updateGlow(index);
+        session.lockedView = session.views.get(index);
+        if (!session.overview) {
+            current.cameras().get(index).entity().destroyFor(player);
+            updateGlow(previousView);
+            updateGlow(index);
+        }
         refreshViewer(player);
         updateControls(player, session, index);
+        refreshBodyLabel(session);
+        if (session.overview) {
+            updateMapBeacon(player, session);
+            showRoomLabels(player, session);
+        }
     }
 
+    private void showRoomLabels(Player player, Session session) {
+        for (int index = 0; index < config.rooms().size(); index++) {
+                CameraConfig.RoomLabel roomLabel = config.rooms().get(index);
+                Location at = roomLabel.label().toLocation(session.bodyLocation.getWorld());
+                float scale = mapTextScale(player, at, roomLabel.scale());
+                List<EntityData<?>> metadata = List.of(
+                        new EntityData<>(12, EntityDataTypes.VECTOR3F, new Vector3f(scale, scale, scale)),
+                        new EntityData<>(15, EntityDataTypes.BYTE, (byte)3),
+                        new EntityData<>(16, EntityDataTypes.INT, 0x00F000F0),
+                        new EntityData<>(17, EntityDataTypes.FLOAT, 8.0F),
+                        new EntityData<>(23, EntityDataTypes.ADV_COMPONENT, top.arcmc.amongus.util.Text.parse(roomLabel.name())),
+                        new EntityData<>(25, EntityDataTypes.INT, 0x88000000),
+                        new EntityData<>(27, EntityDataTypes.BYTE, (byte)3));
+                if (index == session.roomLabels.size()) session.roomLabels.add(entities.create(EntityTypes.TEXT_DISPLAY, at, metadata));
+                else session.roomLabels.get(index).updateMetadata(metadata);
+                session.roomLabels.get(index).spawnFor(player);
+        }
+    }
+
+    private static float mapTextScale(Player player, Location at, float base) {
+        Location eye = player.getEyeLocation();
+        return mapTextScale(base, eye.getWorld() == at.getWorld() ? eye.distance(at) : 0.0D);
+    }
+
+    private static float mapTextScale(float base, double distance) {
+        // Client FOV is not sent to servers; keep text readable at high altitude
+        // with a generous baseline and bounded distance compensation.
+        return (float) (base * Math.max(1.0D, Math.min(3.0D, distance / 64.0D)));
+    }
+
+    private void sendCameraStatus(Player player, Component status) {
+        // MeetingManager owns the action bar throughout the meeting, including map transitions.
+        if (room.state() != GameState.MEETING) player.sendActionBar(status);
+    }
     private void updateControls(Player player, Session session, int index) {
-        int size = config.points().size();
-        int lastSlot = session.moving ? EXIT_SLOT : lastControlSlot();
-        String previous = lastSlot == NEXT_SLOT ? config.points().get(neighbor(index, -1, size)).room() : "";
-        String next = lastSlot > EXIT_SLOT ? config.points().get(neighbor(index, 1, size)).room() : "";
+        if (session.ventMap) {
+            session.viewingStatus = messages.component("map-view.vent-viewing");
+            sendCameraStatus(player, session.viewingStatus);
+            return;
+        }
+        int size = session.views.size();
+        int lastSlot = session.moving ? EXIT_SLOT : lastControlSlot(session);
+        String previous = lastSlot == NEXT_SLOT ? session.views.get(neighbor(index, -1, size)).room() : "";
+        String next = lastSlot > EXIT_SLOT ? session.views.get(neighbor(index, 1, size)).room() : "";
         var inventory = player.getInventory();
-        inventory.setItem(EXIT_SLOT, control(Material.IRON_DOOR, "camera.exit"));
+        inventory.setItem(EXIT_SLOT, control(Material.IRON_DOOR, session.overview ? "map-view.exit" : "camera.exit"));
         ItemStack nextControl = lastSlot > EXIT_SLOT ? control(Material.SPECTRAL_ARROW, "camera.next", "room", next) : null;
         inventory.setItem(PREVIOUS_SLOT, lastSlot == NEXT_SLOT
                 ? control(Material.ARROW, "camera.previous", "room", previous) : nextControl);
@@ -339,9 +622,9 @@ public final class CameraManager {
             case NEXT_SLOT -> "camera.viewing";
             default -> "camera.viewing-exit-only";
         };
-        session.viewingStatus = messages.component(statusKey, "room", config.points().get(index).room(),
+        session.viewingStatus = messages.component(statusKey, "room", session.views.get(index).room(),
                 "previous", previous, "next", next);
-        player.sendActionBar(session.viewingStatus);
+        sendCameraStatus(player, session.viewingStatus);
     }
 
     private ItemStack control(Material material, String key, Object... arguments) {
@@ -378,7 +661,7 @@ public final class CameraManager {
             Player player = Bukkit.getPlayer(id);
             if (player != null) {
                 scheduler.runAtEntity(player, () -> stop(player, true,
-                        () -> player.sendActionBar(messages.chat("camera.communications-down"))));
+                        () -> sendCameraStatus(player, messages.chat("camera.communications-down"))));
             }
         }
     }
@@ -398,9 +681,11 @@ public final class CameraManager {
             session.ending = true;
             session.returnToBody = returnToBody;
             detach(player, session);
-            var inventory = player.getInventory();
-            inventory.setItem(PREVIOUS_SLOT, null);
-            inventory.setItem(NEXT_SLOT, null);
+            if (!session.ventMap) {
+                var inventory = player.getInventory();
+                inventory.setItem(PREVIOUS_SLOT, null);
+                inventory.setItem(NEXT_SLOT, null);
+            }
         } else if (!returnToBody) {
             session.returnToBody = false;
         }
@@ -412,13 +697,15 @@ public final class CameraManager {
     private void finishStop(Player player, Session session) {
         UUID id = player.getUniqueId();
         PlayerGameState participant = room.participant(id);
-        if (!session.returnToBody || room.state() != GameState.PLAYING || participant == null) {
+        boolean mayReturn = room.state() == GameState.PLAYING || session.meetingMap && room.state() == GameState.MEETING;
+        if (!session.returnToBody || !mayReturn || participant == null) {
             cleanPlayer(player, session);
             return;
         }
 
         // Leave the frozen, hidden player in place until a return teleport succeeds.
-        Location destination = session.failedReturns < 2 ? session.bodyLocation
+        Location destination = session.ventMap && room.ventManager().isVenting(id) ? room.ventManager().currentLocation(id)
+                : session.failedReturns < 2 ? session.bodyLocation
                 : participant.entrance().toLocation(session.bodyLocation.getWorld());
         session.moving = true;
         freeze.teleport(player, destination, success -> runOnPlayer(player, () -> {
@@ -426,7 +713,7 @@ public final class CameraManager {
                 return;
             }
             session.moving = false;
-            if (success || !session.returnToBody || room.state() != GameState.PLAYING) {
+            if (success || !session.returnToBody || room.state() == GameState.ENDING || room.state() == GameState.WAITING) {
                 cleanPlayer(player, session);
             } else if (++session.failedReturns <= 2) {
                 finishStop(player, session);
@@ -436,7 +723,7 @@ public final class CameraManager {
                 session.failedReturns = 0;
                 session.ending = false;
                 session.continuations.clear();
-                player.sendActionBar(messages.chat("camera.return-failed"));
+                sendCameraStatus(player, messages.chat("camera.return-failed"));
             }
         }));
     }
@@ -450,10 +737,14 @@ public final class CameraManager {
             cleanPlayer(player, session);
         }
         forgetViewer(id);
-        return session == null ? null : session.bodyLocation.clone();
+        return session == null ? null : session.ventMap && room.ventManager().isVenting(id)
+                ? room.ventManager().currentLocation(id) : session.bodyLocation.clone();
     }
 
     private void forgetViewer(UUID id) {
+        for (Session session : sessions.values()) {
+            if (session.label != null) session.label.viewers().remove(id);
+        }
         Displays current = displays;
         if (current != null) {
             current.console().entity().viewers().remove(id);
@@ -473,9 +764,9 @@ public final class CameraManager {
             session.statusTimer = null;
         }
         if (view >= 0 && player.isOnline()) {
-            player.sendActionBar(Component.empty());
+            sendCameraStatus(player, Component.empty());
         }
-        updateGlow(view);
+        if (!session.overview) updateGlow(view);
         refreshViewer(player);
     }
 
@@ -486,15 +777,21 @@ public final class CameraManager {
         }
         removeBody(session);
         freeze.unfreeze(player);
-        session.hotbar.restore(player.getInventory());
+        if (!session.ventMap) session.hotbar.restore(player.getInventory());
         player.setAllowFlight(session.allowFlight);
         player.setFlying(session.flying);
         player.setFlySpeed(session.flySpeed);
         player.setCollidable(session.collidable);
         player.setInvisible(session.invisible);
         PlayerGameState state = room.participant(id);
-        if (state != null && !state.isDead()) {
+        if (state != null && !state.isDead() && !room.ventManager().isVenting(id)) {
             visibility.showToAllOnline(player);
+        }
+        if (session.ventMap && room.ventManager().isVenting(id) && room.state() == GameState.PLAYING) {
+            freeze.freeze(player, player.getLocation());
+        }
+        if (session.meetingMap && room.state() == GameState.MEETING && state != null && !state.isDead()) {
+            freeze.freeze(player, session.bodyLocation);
         }
         for (Runnable continuation : List.copyOf(session.continuations)) {
             continuation.run();
@@ -525,6 +822,12 @@ public final class CameraManager {
         if (!session.bodyRemoved.compareAndSet(false, true)) {
             return;
         }
+        if (session.label != null) entities.destroy(session.label);
+        for (VirtualEntity beam : session.beacon) entities.destroy(beam);
+        session.beacon.clear();
+        for (VirtualEntity label : session.roomLabels) entities.destroy(label);
+        session.roomLabels.clear();
+        if (session.body == null) return;
         if (scheduler.isOwnedByCurrentRegion(session.body)) {
             session.body.remove();
             releaseBodyChunk(session.bodyChunk);
@@ -569,6 +872,7 @@ public final class CameraManager {
     }
 
     public synchronized void clearDisplays() {
+        meetingPositions = Map.of();
         Displays current = displays;
         displays = null;
         if (current == null) {
@@ -584,7 +888,7 @@ public final class CameraManager {
     private void updateGlow(int index) {
         Displays current = displays;
         if (current != null && index >= 0) {
-            boolean watched = sessions.values().stream().anyMatch(session -> session.view == index);
+            boolean watched = sessions.values().stream().anyMatch(session -> !session.overview && session.view == index);
             current.cameras().get(index).entity().updateMetadata(modelMetadata(Material.ENDER_EYE, watched));
         }
     }
@@ -600,6 +904,28 @@ public final class CameraManager {
     }
 
     public void onChunk(Player player, World world, long chunk, boolean sent) {
+        if (world == room.map().world()) {
+            scheduler.runAtEntity(player, () -> {
+                for (Session session : sessions.values()) {
+                    if (session.label != null && Chunk.getChunkKey(session.bodyLocation) == chunk) {
+                        if (!sent) session.label.destroyFor(player); else refreshBodyLabel(session);
+                    }
+                }
+                Session own = sessions.get(player.getUniqueId());
+                if (own != null && own.overview) {
+                    for (VirtualEntity beam : own.beacon) {
+                        if (Chunk.getChunkKey(beam.location()) == chunk) {
+                            if (sent) beam.spawnFor(player); else beam.destroyFor(player);
+                        }
+                    }
+                    for (VirtualEntity label : own.roomLabels) {
+                        if (Chunk.getChunkKey(label.location()) == chunk) {
+                            if (sent) label.spawnFor(player); else label.destroyFor(player);
+                        }
+                    }
+                }
+            });
+        }
         Displays current = displays;
         if (current == null || current.world() != world) {
             return;
@@ -620,7 +946,7 @@ public final class CameraManager {
 
     private void syncViewer(Player player, Displays current, Long chunk, boolean sent) {
         Session session = sessions.get(player.getUniqueId());
-        int hidden = session == null ? -1 : session.view;
+        int hidden = session == null || session.overview ? -1 : session.view;
         syncModel(player, current.console(), chunk, sent);
         syncModel(player, current.consoleClick(), chunk, sent);
         for (int i = 0; i < current.cameras().size(); i++) {

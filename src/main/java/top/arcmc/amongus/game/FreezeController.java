@@ -44,6 +44,11 @@ public final class FreezeController {
         return playerId != null && frozen.containsKey(playerId);
     }
 
+    public boolean isTeleporting(UUID playerId) {
+        FrozenState state = frozen.get(playerId);
+        return state != null && state.teleporting;
+    }
+
     public void freeze(Player player, Location origin) {
         if (player == null || !player.isOnline()) {
             return;

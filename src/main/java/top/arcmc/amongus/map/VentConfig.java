@@ -23,6 +23,11 @@ public record VentConfig(String id, String displayName, double x, double y, doub
         return toLocation(world).add(offset.x(), offset.y(), offset.z());
     }
 
+    /** Align feet horizontally with the hatch, keeping the configured safe standing height. */
+    public Location toPlayerLocation(World world) {
+        return toLocation(world).add(offset.x(), 0.0D, offset.z());
+    }
+
     /**
      * 展示名称；配置缺失时回退到 id。
      */

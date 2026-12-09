@@ -8,8 +8,8 @@ import top.arcmc.amongus.task.TaskContext;
 /**
  * 下载并上传数据（长任务，两步）。
  *
- * 第一步在 A 点读条下载，第二步到 B 点读条上传；
- * 读条期间离开任务点会取消。
+ * 第一步在 A 点打开进度界面下载，第二步到 B 点上传；
+ * 关闭界面或离开任务点会取消当前阶段。
  */
 public final class DataTransferTask implements Task {
 
@@ -21,11 +21,6 @@ public final class DataTransferTask implements Task {
     @Override
     public Component displayName() {
         return Component.text("数据传输");
-    }
-
-    @Override
-    public boolean holdTask() {
-        return true;
     }
 
     @Override

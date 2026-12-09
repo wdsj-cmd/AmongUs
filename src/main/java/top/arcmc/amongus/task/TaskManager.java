@@ -27,6 +27,7 @@ import top.arcmc.amongus.role.Faction;
 import top.arcmc.amongus.scheduler.SchedulerAdapter;
 import top.arcmc.amongus.scheduler.TaskHandle;
 import top.arcmc.amongus.gui.GuiHolder;
+import top.arcmc.amongus.gui.DataTransferGui;
 import top.arcmc.amongus.gui.GuiType;
 import top.arcmc.amongus.gui.TaskGui;
 import top.arcmc.amongus.gui.TaskGuiSession;
@@ -66,6 +67,8 @@ public final class TaskManager {
     private Map<UUID, TaskPointConfig> publicVisualPoints = Map.of();
     private final Map<UUID, Hold> holds = new ConcurrentHashMap<>();
     private final Map<UUID, DeadProgress> deadProgress = new ConcurrentHashMap<>();
+    private record KillClock(long readyAt, long seconds) {}
+    private final Map<UUID, KillClock> killClocks = new ConcurrentHashMap<>();
     // 死者手动做 GUI 任务时临时切冒险，关闭界面/完成任务后恢复旁观。
     private final Set<UUID> deadManualGui = ConcurrentHashMap.newKeySet();
     private volatile TaskHandle deadSweepTask;
@@ -154,6 +157,7 @@ public final class TaskManager {
         }
         holds.clear();
         deadProgress.clear();
+        killClocks.clear();
         clearAllHideTimers();
         totalRealTasks.set(0);
         completedRealTasks.set(0);
@@ -190,7 +194,7 @@ public final class TaskManager {
      * 启动一个与 GUI 解耦的任务计时器（秒）。关闭 GUI 不影响计时。
      */
     public void startTaskTimer(Player player, AssignedTask task, int seconds) {
-        if (player == null || task == null) {
+        if (player == null || task == null || notifyTaskOccupied(player, task)) {
             return;
         }
         long endsAt = System.currentTimeMillis() + Math.max(1, seconds) * 1000L;
@@ -649,6 +653,7 @@ public final class TaskManager {
         guide.stop();
         TaskHandle sweep = deadSweepTask;
         deadSweepTask = null;
+        killClocks.clear();
         if (sweep != null) {
             sweep.cancel();
         }
@@ -753,6 +758,7 @@ public final class TaskManager {
     }
 
     public void onPlayerQuit(UUID playerId) {
+        killClocks.remove(playerId);
         closeTaskGui(playerId);
         deadManualGui.remove(playerId);
         cancelHold(playerId, false);
@@ -810,10 +816,15 @@ public final class TaskManager {
             player.sendActionBar(messages.chat("task.reach-failed"));
             return;
         }
+        if (notifyTaskOccupied(player, task)) {
+            return;
+        }
 
         if (state.isDead()) {
             // 开启自动读秒时沿用站桩读条；关闭时改为临时冒险模式手动完成 GUI 任务。
-            if (room.activeSettings().deadTaskAuto() || task.task().holdTask()) {
+            if (room.activeSettings().deadTaskAuto()) {
+                startDeadProgress(player, task);
+            } else if (task.task().holdTask()) {
                 startHold(player, task, deadTaskStandSeconds(), true);
             } else {
                 openDeadManualTask(player, task);
@@ -843,7 +854,34 @@ public final class TaskManager {
         if (state == null || state.role().faction() == Faction.IMPOSTOR) {
             return;
         }
+        if (task != null && "data_transfer".equalsIgnoreCase(task.task().id())) {
+            if (!canRunDataTransfer(player, task) || holds.containsKey(player.getUniqueId())
+                    || !withinTaskReach(player, task.currentPoint()) || notifyTaskOccupied(player, task)) return;
+            int seconds = state.isDead() ? deadTaskStandSeconds() : holdSeconds(task);
+            new DataTransferGui(messages, seconds).open(player, new TaskContext(plugin, room, player, this, task));
+            return;
+        }
         startHold(player, task, holdSeconds(task), false);
+    }
+
+    private boolean canRunDataTransfer(Player player, AssignedTask task) {
+        PlayerGameState state = room.participant(player.getUniqueId());
+        return started && room.state() == GameState.PLAYING && player.isOnline()
+                && task != null && !task.fake() && !task.completed() && tasksOf(player.getUniqueId()).contains(task)
+                && state != null && !state.isOffline() && state.role().faction() != Faction.IMPOSTOR
+                && (!state.isDead() || room.activeSettings().deadTasks() && !room.activeSettings().deadTaskAuto())
+                && !room.cameraManager().isWatching(player.getUniqueId()) && !room.ventManager().isVenting(player.getUniqueId());
+    }
+
+    public boolean beginDataTransferGui(Player player, AssignedTask task, DataTransferGui gui) {
+        if (!canRunDataTransfer(player, task) || !gui.isOpen(player) || !withinTaskReach(player, task.currentPoint())) return false;
+        PlayerGameState state = room.participant(player.getUniqueId());
+        return startHold(player, task, state.isDead() ? deadTaskStandSeconds() : holdSeconds(task), false, gui);
+    }
+
+    public void cancelDataTransferGui(Player player, DataTransferGui gui) {
+        Hold hold = holds.get(player.getUniqueId());
+        if (hold != null && hold.gui == gui) cancelHold(player.getUniqueId(), false, false);
     }
 
     public void completeTask(TaskContext context) {
@@ -855,7 +893,8 @@ public final class TaskManager {
     }
 
     public void completeTask(Player player, AssignedTask task) {
-        if (task == null || !tasksOf(player.getUniqueId()).contains(task) || !task.complete()) {
+        if (task == null || !tasksOf(player.getUniqueId()).contains(task)
+                || notifyTaskOccupied(player, task) || !task.complete()) {
             return;
         }
         clearTaskTimer(player.getUniqueId(), task);
@@ -885,7 +924,7 @@ public final class TaskManager {
     }
 
     private void advanceOrComplete(Player player, AssignedTask task) {
-        if (task == null || task.completed()) {
+        if (task == null || task.completed() || notifyTaskOccupied(player, task)) {
             return;
         }
         // 当前阶段的计时（如检验样本）在推进/完成时清除，下一段重新计时。
@@ -969,6 +1008,11 @@ public final class TaskManager {
         lines.add(line("role", roleLine, score--));
 
         boolean impostor = state.role().faction() == Faction.IMPOSTOR;
+        if (impostor && !state.isDead() && room.state() == GameState.PLAYING) {
+            long seconds = state.killCooldownSeconds(System.currentTimeMillis());
+            lines.add(line("kill-cooldown", messages.component(seconds > 0 ? "kill.sidebar-cooldown" : "kill.sidebar-ready",
+                    "seconds", seconds), score--));
+        }
         if (impostor) {
             String teammates = room.impostorTeammateNames(state);
             if (!teammates.isEmpty()) {
@@ -1279,22 +1323,32 @@ public final class TaskManager {
     }
 
     private void startHold(Player player, AssignedTask task, int seconds, boolean auto) {
+        startHold(player, task, seconds, auto, null);
+    }
+
+    private boolean startHold(Player player, AssignedTask task, int seconds, boolean auto, DataTransferGui gui) {
         if (player == null || task == null || holds.containsKey(player.getUniqueId())) {
-            return;
+            return false;
         }
+        if (notifyTaskOccupied(player, task)) return false;
         TaskPoint point = task.currentPoint();
         Location location = point.location();
         if (location.getWorld() == null) {
-            return;
+            return false;
         }
-        Hold hold = new Hold(player.getUniqueId(), task, location, Math.max(1, seconds) * 20);
-        holds.put(player.getUniqueId(), hold);
+        Hold hold = new Hold(player.getUniqueId(), task, location,
+                (int)Math.min(Integer.MAX_VALUE, Math.max(1L, seconds) * 20L), gui);
+        if (holds.putIfAbsent(player.getUniqueId(), hold) != null) return false;
         hold.elapsed = 0;
         hold.timer = scheduler.runAtEntityTimer(player, () -> tickHold(hold), 10L, 10L);
         showScanFeedback(player, task, 0);
+        return true;
     }
 
     private void tickHold(Hold hold) {
+        if (holds.get(hold.playerId) != hold) {
+            return;
+        }
         if (!started || room.state() != GameState.PLAYING || room.state() == GameState.MEETING) {
             cancelHold(hold.playerId, false);
             return;
@@ -1304,13 +1358,29 @@ public final class TaskManager {
             cancelHold(hold.playerId, false);
             return;
         }
+        if (hold.gui != null && (!hold.gui.isOpen(player) || !canRunDataTransfer(player, hold.task)
+                || hold.task.currentPoint() != hold.point)) {
+            cancelHold(hold.playerId, false);
+            return;
+        }
         if (player.getWorld() != hold.location.getWorld()
                 || player.getLocation().distanceSquared(hold.location) > 6.25D) {
             cancelHold(hold.playerId, true);
             return;
         }
-        hold.elapsed += 10;
+        if (hold.gui != null && hold.ready) {
+            cancelHold(hold.playerId, false);
+            advanceOrComplete(player, hold.task);
+            return;
+        }
+        hold.elapsed = (int)Math.min(hold.requiredTicks, (long)hold.elapsed + 10L);
         int remaining = Math.max(0, (hold.requiredTicks - hold.elapsed + 19) / 20);
+        if (hold.gui != null) {
+            hold.gui.update(player, new TaskContext(plugin, room, player, this, hold.task), hold.elapsed, hold.requiredTicks);
+            // Show the fully green frame for half a second; closing it still interrupts the stage.
+            hold.ready = hold.elapsed >= hold.requiredTicks;
+            return;
+        }
         if (hold.elapsed >= hold.requiredTicks) {
             cancelHold(hold.playerId, false);
             advanceOrComplete(player, hold.task);
@@ -1389,6 +1459,10 @@ public final class TaskManager {
     }
 
     private void cancelHold(UUID playerId, boolean notify) {
+        cancelHold(playerId, notify, true);
+    }
+
+    private void cancelHold(UUID playerId, boolean notify, boolean closeGui) {
         Hold hold = holds.remove(playerId);
         if (hold == null) {
             return;
@@ -1397,12 +1471,22 @@ public final class TaskManager {
             hold.timer.cancel();
         }
         stopScanSound(playerId, hold.task);
+        if (closeGui) closeHoldGui(hold);
         if (notify && !room.cameraManager().isWatching(playerId)) {
             Player player = Bukkit.getPlayer(playerId);
             if (player != null) {
                 player.sendActionBar(messages.chat("task.hold-cancelled"));
             }
         }
+    }
+
+    private void closeHoldGui(Hold hold) {
+        if (hold.gui == null) return;
+        Player player = Bukkit.getPlayer(hold.playerId);
+        if (player == null || !player.isOnline()) return;
+        Runnable close = () -> hold.gui.closeIfOpen(player);
+        if (scheduler.isOwnedByCurrentRegion(player)) close.run();
+        else scheduler.runAtEntity(player, close);
     }
 
     /**
@@ -1420,6 +1504,7 @@ public final class TaskManager {
             if (hold.timer == null || hold.timer.isCancelled()) {
                 if (holds.remove(entry.getKey(), hold)) {
                     stopScanSound(entry.getKey(), hold.task);
+                    closeHoldGui(hold);
                 }
             }
         }
@@ -1427,7 +1512,14 @@ public final class TaskManager {
         boolean deadTasks = room.activeSettings().deadTasks();
         for (PlayerGameState state : room.participantStates()) {
             UUID playerId = state.playerId();
-            if (!deadTasks || !state.isDead() || state.isOffline()) {
+            if (state.role().faction() == Faction.IMPOSTOR) {
+                Player impostor = state.player();
+                if (impostor != null) {
+                    scheduler.runAtEntity(impostor, () -> tickKillClock(impostor, state));
+                }
+                continue;
+            }
+            if (!deadTasks || !room.activeSettings().deadTaskAuto() || !state.isDead() || state.isOffline()) {
                 cancelDeadProgress(playerId);
                 continue;
             }
@@ -1436,9 +1528,13 @@ public final class TaskManager {
                 continue;
             }
             try {
+                // Clicked dead tasks and standing detection share this single progress owner.
+                if (holds.containsKey(playerId)) {
+                    cancelHold(playerId, false);
+                }
                 DeadProgress progress = deadProgress.get(playerId);
                 if (progress != null) {
-                    if (progress.task.completed()) {
+                    if (progress.task.completed() || blockingTask(playerId, progress.task) != null) {
                         cancelDeadProgress(playerId);
                         continue;
                     }
@@ -1466,7 +1562,7 @@ public final class TaskManager {
                 }
 
                 for (AssignedTask task : tasksOf(playerId)) {
-                    if (task.completed()) {
+                    if (task.completed() || blockingTask(playerId, task) != null) {
                         continue;
                     }
                     Location point = task.currentPoint().location();
@@ -1474,12 +1570,7 @@ public final class TaskManager {
                         continue;
                     }
                     if (player.getLocation().distanceSquared(point) <= 6.25D) {
-                        DeadProgress next = new DeadProgress(task, task.currentPoint());
-                        deadProgress.put(playerId, next);
-                        showAutomaticScanFeedback(player, next);
-                        player.sendActionBar(messages.chat("task.hold-progress",
-                                "name", task.currentPoint().displayName(),
-                                "seconds", String.valueOf(deadTaskStandSeconds())));
+                        startDeadProgress(player, task);
                         break;
                     }
                 }
@@ -1491,6 +1582,72 @@ public final class TaskManager {
 
     public void debugEnsureDeadTimer(UUID playerId) {
         cancelDeadProgress(playerId);
+    }
+
+    private void startDeadProgress(Player player, AssignedTask task) {
+        UUID id = player.getUniqueId();
+        if (blockingTask(id, task) != null) return;
+        DeadProgress existing = deadProgress.get(id);
+        if (existing != null && existing.task == task && existing.point == task.currentPoint()) {
+            return;
+        }
+        cancelHold(id, false);
+        cancelDeadProgress(id);
+        DeadProgress next = new DeadProgress(task, task.currentPoint());
+        deadProgress.put(id, next);
+        showAutomaticScanFeedback(player, next);
+        player.sendActionBar(messages.chat("task.hold-progress", "name", task.currentPoint().displayName(),
+                "seconds", deadTaskStandSeconds()));
+    }
+
+    /** Reserve shared physical points until the already-started chain is finished. */
+    private AssignedTask blockingTask(UUID playerId, AssignedTask candidate) {
+        Hold hold = holds.get(playerId);
+        DeadProgress progress = deadProgress.get(playerId);
+        Map<String, Long> timers = taskTimers.get(playerId);
+        for (AssignedTask other : tasksOf(playerId)) {
+            if (other == candidate || other.completed()) continue;
+            boolean active = other.step() > 1 || hold != null && hold.task == other
+                    || progress != null && progress.task == other
+                    || timers != null && timers.containsKey(other.currentPoint().id());
+            if (!active) continue;
+            // Compare the whole chain up front: two chains sharing a later destination
+            // must not both start and then block each other when they reach it.
+            for (TaskPoint point : candidate.points()) {
+                for (TaskPoint occupied : other.points()) {
+                    var a = point.config();
+                    var b = occupied.config();
+                    if (point.world() == occupied.world() && a.x() == b.x() && a.y() == b.y() && a.z() == b.z()) return other;
+                }
+            }
+        }
+        return null;
+    }
+
+    private boolean notifyTaskOccupied(Player player, AssignedTask task) {
+        AssignedTask blocker = blockingTask(player.getUniqueId(), task);
+        if (blocker == null) return false;
+        player.sendActionBar(messages.chat("task.point-occupied", "name", blocker.currentPoint().displayName(),
+                "area", blocker.currentPoint().area()));
+        return true;
+    }
+
+    private void tickKillClock(Player player, PlayerGameState state) {
+        UUID id = state.playerId();
+        if (!started || room.state() != GameState.PLAYING || room.participant(id) != state
+                || state.isDead() || state.isOffline() || !player.isOnline() || Bukkit.getPlayer(id) != player
+                || state.role().faction() != Faction.IMPOSTOR) {
+            killClocks.remove(id);
+            return;
+        }
+        long now = System.currentTimeMillis();
+        KillClock current = new KillClock(state.killReadyAt(), state.killCooldownSeconds(now));
+        if (state.markKillReadyNotice(now)) {
+            player.sendMessage(messages.chat("kill.ready"));
+        }
+        if (!current.equals(killClocks.put(id, current))) {
+            refreshScoreboard(state);
+        }
     }
 
     private static final class DeadProgress {
@@ -1509,14 +1666,23 @@ public final class TaskManager {
         private final AssignedTask task;
         private final Location location;
         private final int requiredTicks;
+        private final TaskPoint point;
+        private final DataTransferGui gui;
+        private boolean ready;
         private volatile int elapsed;
         private volatile TaskHandle timer;
 
         private Hold(UUID playerId, AssignedTask task, Location location, int requiredTicks) {
+            this(playerId, task, location, requiredTicks, null);
+        }
+
+        private Hold(UUID playerId, AssignedTask task, Location location, int requiredTicks, DataTransferGui gui) {
             this.playerId = playerId;
             this.task = task;
             this.location = location.clone();
             this.requiredTicks = requiredTicks;
+            this.point = task.currentPoint();
+            this.gui = gui;
         }
     }
 }

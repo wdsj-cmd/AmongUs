@@ -20,6 +20,7 @@ import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerEn
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerEntityMetadata;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerBlockChange;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerMultiBlockChange;
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerPlayerInfoUpdate;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 import top.arcmc.amongus.game.GameManager;
@@ -78,6 +79,10 @@ public final class AmongusPacketListener implements PacketListener {
         if (event.isCancelled()) {
             return;
         }
+        if (event.getPacketType() == PacketType.Play.Server.PLAYER_INFO_UPDATE) {
+            preserveTabColors(event);
+            return;
+        }
         if (event.getPacketType() == PacketType.Play.Server.ENTITY_EQUIPMENT) {
             hidePrivateHandItems(event);
             return;
@@ -113,6 +118,22 @@ public final class AmongusPacketListener implements PacketListener {
                 return;
             }
         }
+    }
+
+    private void preserveTabColors(PacketSendEvent event) {
+        var packet = new WrapperPlayServerPlayerInfoUpdate(event);
+        if (!packet.getActions().contains(WrapperPlayServerPlayerInfoUpdate.Action.UPDATE_DISPLAY_NAME)) return;
+        var entries = new ArrayList<WrapperPlayServerPlayerInfoUpdate.PlayerInfo>();
+        boolean changed = false;
+        for (var entry : packet.getEntries()) {
+            GameRoom room = games.gameOf(entry.getProfileId());
+            var name = room == null ? entry.getDisplayName() : room.tabListName(entry.getProfileId(), entry.getDisplayName());
+            var copy = new WrapperPlayServerPlayerInfoUpdate.PlayerInfo(entry);
+            copy.setDisplayName(name);
+            entries.add(copy);
+            changed |= !java.util.Objects.equals(name, entry.getDisplayName());
+        }
+        if (changed) { packet.setEntries(entries); event.markForReEncode(true); }
     }
 
     private void preserveDoorOverlay(PacketSendEvent event) {

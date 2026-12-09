@@ -46,6 +46,12 @@ vent-exit-sound:
   id: minecraft:block.iron_trapdoor.close
   volume: 1.0
 
+# 成功打开俯视地图后，仅向打开者播放一次；普通、管道和会议地图均适用。
+# 切换视角、关闭或打开失败时不播放。id支持原版/资源包音效，volume设为0可静音。
+map-open-sound:
+  id: minecraft:item.book.page_turn
+  volume: 1.0
+
 # 自定义任务没有单独配置时使用这个打开菜单音效。
 task-menu-open-sound:
   id: minecraft:item.book.page_turn
@@ -53,8 +59,11 @@ task-menu-open-sound:
 
 # 按任务类型 ID 配置打开菜单音效，只向打开菜单的玩家播放。
 # id 支持原版和资源包音效，volume 设为 0 可关闭该任务的打开菜单音效。
-# 扫描和数据传输直接读条，没有任务菜单。
+# 扫描直接读条；数据传输使用独立的红绿玻璃进度界面。
 task-menu-open-sounds:
+  data_transfer: # 下载/上传进度界面
+    id: minecraft:block.note_block.bit
+    volume: 0.6
   password: # 输入密码
     id: minecraft:block.stone_button.click_on
     volume: 0.65
@@ -459,6 +468,8 @@ messages:
     go-title: "<green>对局开始"
     error: "<red>开局失败，已恢复房间状态。请重试或查看控制台。"
     item:
+      color: "我的颜色：{color}"
+      color-lore: "<gray>与你的帽子、Tab 名单和投票颜色一致。"
       meeting: "<gold>主动会议"
       meeting-lore: "<gray>在会议区域右键"
       meeting-uses-lore: "<gray>剩余主动会议次数 <white>{count}</white> 次"
@@ -479,6 +490,9 @@ messages:
     impostor-win: "<red><bold>伪装者胜利！</bold>"
     tasks-win: "<green><bold>所有任务完成，普通人胜利！</bold>"
   kill:
+    sidebar-cooldown: "<red>击杀冷却：<white>{seconds}</white> 秒"
+    sidebar-ready: "<green>击杀：已就绪"
+    ready: "<green>击杀冷却已结束，你可以击杀了！"
     cooldown: "<red>击杀冷却中：<white>{seconds}</white> 秒"
     no-target: "<red>范围内没有可击杀目标（<white>{range}</white> 格）。"
     success: "<green>已击杀 <white>{player}</white>。"
@@ -497,11 +511,22 @@ messages:
     private-blocked: "<red>对局内只能与同局玩家私聊。"
     reconnected: "<yellow>你已重新连接对局。"
   task:
+    data-transfer:
+      title: "<aqua>{action}数据"
+      download: "下载"
+      upload: "上传"
+      pending: "<red>未完成"
+      transferred: "<green>已完成"
+      status: "<aqua>{action}中 · {percent}%"
+      time: "<gray>剩余 {seconds} 秒"
+      close-hint: "<gray>关闭界面会中断当前阶段。"
+      complete: "<green>{action}完成"
     assigned: "<green>你获得了 <white>{count}</white> 个任务。"
     impostor-none: "<gray>你是伪装者，不需要完成任务。"
     impostor-fake: "<gray>你是伪装者：获得 <white>{count}</white> 个<white>假任务</white>用于伪装，不计入任务进度。"
     completed: "<green>任务完成：<white>{name}</white> <gray>（{done}/{total}）"
     fake-completed: "<gray>任务完成：<white>{name}</white>（伪装任务）"
+    point-occupied: "<yellow>请先完成已开始的任务：<white>{name}</white>（{area}），再回来做其他共用位置的任务。"
     step-complete: "<green>步骤完成：<white>{name}</white><gray>，前往 <white>{area}</white>。"
     already-complete: "<gray>该任务已完成。"
     not-here: "<red>这不是当前任务点。"
@@ -618,6 +643,14 @@ messages:
       connect: "<green>确认引擎交付"
       pressure-invalid: "<red>压力需要在 {min}–{max}% 之间。"
       transfer-first: "<red>请先把补给罐里的燃料全部输送到引擎。"
+  map-view:
+    marker-self: "<gold><bold>▼ 你的位置"
+    marker-meeting: "<gold><bold>▼ 会前位置"
+    marker-vent: "<aqua><bold>▼ 当前管道"
+    item: "<aqua>俯视地图"
+    item-lore: "<gray>右键查看自己位置；会议中回忆会前位置；管道内再次右键关闭。"
+    exit: "<red>退出俯视地图"
+    vent-viewing: "<aqua>管道俯视地图 <gray>｜前三格继续移动/离开管道，右键空地图关闭俯视；光柱标记当前管道。"
   camera:
     exit: "<red>退出监控"
     previous: "<aqua>上一个监控 · <white>{room}"
@@ -627,9 +660,10 @@ messages:
     viewing-one-switch: "<aqua>当前 {room} <gray>｜选中后右键 <white>1</white> 退出 · <white>2</white> {next}"
     viewing-exit-only: "<aqua>当前 {room} <gray>｜右键第 <white>1</white> 格铁门退出"
     exited: "<gray>已退出监控。"
+    ground-required: "<red>脚下没有邻近的落脚点，请落稳后再打开地图或监控。"
     unavailable: "<red>无法连接到摄像头。"
     return-failed: "<red>暂时无法返回监控台，请再次右键退出铁门。"
-    body-killed: "<red>你在监控台旁的身体被击杀了！"
+    body-killed: "<red>你留在原地的身体被击杀了！"
     communications-down: "<red>通讯中断，监控已离线。"
   vent:
     not-allowed: "<red>只有存活且处于对局中的伪装者可以使用管道。"

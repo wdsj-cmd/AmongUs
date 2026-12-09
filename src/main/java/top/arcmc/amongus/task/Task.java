@@ -15,7 +15,7 @@ public interface Task {
     Component displayName();
 
     /**
-     * true 表示不使用箱子 GUI，而是“站在任务点读条”（数据下载/上传）。
+     * true 表示不使用箱子 GUI，而是“站在任务点读条”（例如扫描）。
      */
     default boolean holdTask() {
         return false;

@@ -69,6 +69,7 @@ public final class GhostGuard {
     private boolean canReturn(GameRoom room, Player player, PlayerGameState state) {
         GameState phase = room.state();
         return (phase == GameState.PLAYING || phase == GameState.MEETING)
+                && !room.cameraManager().isWatching(state.playerId())
                 && player.isOnline() && !state.isOffline() && room.participant(state.playerId()) == state;
     }
 

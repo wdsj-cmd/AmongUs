@@ -31,6 +31,10 @@ public abstract class TaskGui {
             Inventory inventory = holder.createInventory(size(), title(context));
             populate(inventory, context);
             if (player.openInventory(inventory) != null) {
+                if (!onOpened(player, context)) {
+                    player.closeInventory();
+                    return;
+                }
                 var task = context.task();
                 Sound sound = context.plugin().pluginConfig().taskMenuOpenSound(task == null ? null : task.task().id());
                 if (sound.volume() > 0) {
@@ -47,6 +51,11 @@ public abstract class TaskGui {
     protected abstract void populate(Inventory inventory, TaskContext context);
 
     public abstract void handleClick(Player player, int slot, TaskContext context);
+
+    /** Start work only after the inventory opening has been accepted. */
+    protected boolean onOpened(Player player, TaskContext context) {
+        return true;
+    }
 
     public void onClose(Player player, TaskContext context) {
     }

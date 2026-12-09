@@ -39,6 +39,8 @@ public final class GameInteractListener implements Listener {
     // 右键交互和左键挥臂可能同时触发，做短时间去重，避免重复尝试击杀。
     private final Map<UUID, Long> lastKillTrigger = new ConcurrentHashMap<>();
     private final Map<UUID, Long> lastVentTrigger = new ConcurrentHashMap<>();
+    // A wall click may also produce an air-use event after the first event moves the camera.
+    private final Map<UUID, Long> lastMapTrigger = new ConcurrentHashMap<>();
 
     public GameInteractListener(GameManager games) {
         this.games = games;
@@ -55,6 +57,18 @@ public final class GameInteractListener implements Listener {
             return;
         }
         ItemStack item = itemInHands(player, event.getHand());
+        if (item != null && item.hasItemMeta()
+                && item.getItemMeta().getPersistentDataContainer().has(Keys.MAP_VIEW, PersistentDataType.BYTE)) {
+            event.setCancelled(true);
+            if (event.getHand() == EquipmentSlot.HAND) triggerMap(player, room);
+            return;
+        }
+        if (room.cameraManager().isVentMap(player.getUniqueId())) {
+            event.setCancelled(true);
+            org.bukkit.NamespacedKey key = ventKey(item);
+            if (key != null && event.getHand() == EquipmentSlot.HAND) triggerVent(player, room, key);
+            return;
+        }
         if (room.cameraManager().isWatching(player.getUniqueId())) {
             event.setCancelled(true);
             if (event.getHand() == EquipmentSlot.HAND && item != null && item.hasItemMeta()
@@ -203,7 +217,7 @@ public final class GameInteractListener implements Listener {
         if (room == null) {
             return;
         }
-        if (room.cameraManager().isWatching(player.getUniqueId())) {
+        if (room.cameraManager().isWatching(player.getUniqueId()) && !room.cameraManager().isVentMap(player.getUniqueId())) {
             return;
         }
         org.bukkit.NamespacedKey ventKey = ventKeyInHands(player);
@@ -221,6 +235,15 @@ public final class GameInteractListener implements Listener {
     public void onQuit(PlayerQuitEvent event) {
         lastKillTrigger.remove(event.getPlayer().getUniqueId());
         lastVentTrigger.remove(event.getPlayer().getUniqueId());
+        lastMapTrigger.remove(event.getPlayer().getUniqueId());
+    }
+
+    private void triggerMap(Player player, GameRoom room) {
+        long now = System.nanoTime();
+        Long previous = lastMapTrigger.put(player.getUniqueId(), now);
+        if (previous == null || now - previous >= 250_000_000L) {
+            room.cameraManager().toggleMap(player);
+        }
     }
 
     private void triggerVent(Player player, GameRoom room, org.bukkit.NamespacedKey key) {

@@ -53,12 +53,15 @@ import top.arcmc.amongus.util.Keys;
 
 import java.util.Arrays;
 import java.util.Map;
+import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
 /** Keeps out-of-range player updates off the connection of a living participant. */
 public final class EntityRangeGuard implements Listener {
+    private static final int MAX_RESYNCS_PER_REFRESH = 2;
+    private static final long RESYNC_RETRY_MILLIS = 1000L;
     private record Context(GameRoom room, Faction faction, Location origin) {}
 
     private static final class View {
@@ -67,6 +70,8 @@ public final class EntityRangeGuard implements Listener {
         final Map<Integer, Vector3d> positions = new ConcurrentHashMap<>();
         final Set<Integer> known = ConcurrentHashMap.newKeySet();
         final Set<Integer> suppressed = ConcurrentHashMap.newKeySet();
+        final Map<Integer, Entity> resyncing = new ConcurrentHashMap<>();
+        final Map<Integer, Long> retryAfter = new ConcurrentHashMap<>();
         private volatile GameRoom limitedRoom;
 
         synchronized void updateRoom(Context context) {
@@ -102,6 +107,10 @@ public final class EntityRangeGuard implements Listener {
         view.playerEntities.add(id);
         if (!event.isCancelled()) {
             view.tracked.put(id, target);
+        } else if (view.resyncing.get(id) == target) {
+            view.tracked.remove(id, target);
+            view.positions.remove(id);
+            view.retryAfter.remove(id);
         }
     }
 
@@ -109,9 +118,14 @@ public final class EntityRangeGuard implements Listener {
     public void onUntrack(PlayerUntrackEntityEvent event) {
         View view = views.get(event.getPlayer().getUniqueId());
         int id = event.getEntity().getEntityId();
+        // Native pairing can synchronously untrack and retrack the entity being refreshed.
+        if (view != null && view.resyncing.get(id) == event.getEntity()) {
+            return;
+        }
         if (view != null && view.tracked.remove(id, event.getEntity())) {
             view.positions.remove(id);
             view.suppressed.remove(id);
+            view.retryAfter.remove(id);
         }
     }
 
@@ -263,6 +277,7 @@ public final class EntityRangeGuard implements Listener {
                 view.known.clear();
                 view.positions.clear();
                 view.suppressed.clear();
+                view.retryAfter.clear();
                 return true;
             }
             case DEBUG_ENTITY_VALUE -> {
@@ -326,6 +341,7 @@ public final class EntityRangeGuard implements Listener {
         if (spawn) {
             view.suppressed.remove(id);
             view.known.add(id);
+            view.retryAfter.remove(id);
         } else if (view.suppressed.contains(id)) {
             return false;
         }
@@ -413,15 +429,26 @@ public final class EntityRangeGuard implements Listener {
         if (context == null && view.suppressed.isEmpty()) {
             return;
         }
-        for (Entity target : view.tracked.values()) {
+        int refreshed = 0;
+        long now = System.currentTimeMillis();
+        // hide/show modifies tracking synchronously. Iterating the live map can revisit reinserted entries forever.
+        for (Entity target : List.copyOf(view.tracked.values())) {
             int id = target.getEntityId();
-            if (id == viewer.getEntityId() || !target.isValid()) {
+            if (id == viewer.getEntityId() || !target.isValid() || view.tracked.get(id) != target) {
                 continue;
             }
-            if (recheck(view, context, user, id) && viewer.canSee(target)) {
-                // Force a fresh native spawn and movement baseline before any more updates are admitted.
-                viewer.hideEntity(plugin, target);
-                viewer.showEntity(plugin, target);
+            if (recheck(view, context, user, id) && viewer.canSee(target)
+                    && refreshed < MAX_RESYNCS_PER_REFRESH && now >= view.retryAfter.getOrDefault(id, 0L)
+                    && view.tracked.get(id) == target && view.resyncing.putIfAbsent(id, target) == null) {
+                refreshed++;
+                view.retryAfter.put(id, now + RESYNC_RETRY_MILLIS);
+                try {
+                    // Keep a valid mapping while native pairing rebuilds the client's movement baseline.
+                    viewer.hideEntity(plugin, target);
+                    viewer.showEntity(plugin, target);
+                } finally {
+                    view.resyncing.remove(id, target);
+                }
             }
         }
         view.suppressed.removeIf(id -> !view.tracked.containsKey(id));

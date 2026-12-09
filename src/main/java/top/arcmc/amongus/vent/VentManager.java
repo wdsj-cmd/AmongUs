@@ -127,6 +127,12 @@ public final class VentManager {
         return player != null && isVenting(player.getUniqueId());
     }
 
+    public Location currentLocation(UUID id) {
+        Session session = sessions.get(id);
+        VentConfig vent = session == null ? null : map.vent(session.ventId);
+        return vent == null || map.world() == null ? null : vent.toPlayerLocation(map.world());
+    }
+
     // ==================================================================================
     // 进入 / 移动 / 离开
     // ==================================================================================
@@ -154,7 +160,7 @@ public final class VentManager {
         if (vent == null || world == null) {
             return;
         }
-        Location location = vent.toLocation(world);
+        Location location = vent.toPlayerLocation(world);
         if (player.getWorld() != world
                 || player.getEyeLocation().distanceSquared(vent.toEntranceLocation(world)) > 25.0D) {
             return;
@@ -179,6 +185,7 @@ public final class VentManager {
         HotbarSnapshot.clearAfter(inventory, SLOT_NEXT);
         inventory.setHeldItemSlot(SLOT_EXIT);
         updateVentItems(inventory, session);
+        room.cameraManager().giveMapItem(player, 3);
 
         refresh(state);
         playEffect(location);
@@ -195,7 +202,7 @@ public final class VentManager {
             return;
         }
         Session session = sessions.get(player.getUniqueId());
-        if (session == null) {
+        if (session == null || !room.cameraManager().canTravelVent(player.getUniqueId())) {
             return;
         }
         // 防止连点重复传送、重复播放特效。
@@ -224,13 +231,16 @@ public final class VentManager {
         if (target == null || world == null) {
             return;
         }
-        Location destination = target.toLocation(world);
+        Location destination = target.toPlayerLocation(world);
         session.ventId = targetId;
         // 到达新管道后必须切换到“新管道自己的相连列表”，否则会一直只在原列表里循环。
         session.targets = targetsFor(targetId);
         // 管道内部移动不再播放特效；只有进入和离开管道时有特效。
-        freeze.teleport(player, destination, ignored -> {
-        });
+        if (room.cameraManager().isVentMap(player.getUniqueId())) {
+            room.cameraManager().updateVentBeacon(player);
+        } else {
+            freeze.teleport(player, destination, ignored -> {});
+        }
         PlayerGameState state = room.participant(player.getUniqueId());
         if (state != null) {
             refresh(state);
@@ -245,6 +255,14 @@ public final class VentManager {
      */
     public void exit(Player player, boolean effect) {
         if (player == null) {
+            return;
+        }
+        if (room.cameraManager().isVentMap(player.getUniqueId())) {
+            if (effect && room.state() == GameState.PLAYING) {
+                room.cameraManager().returnToConsole(player, () -> exit(player, effect));
+            } else {
+                room.cameraManager().stopForTransition(player, () -> exit(player, effect));
+            }
             return;
         }
         Session session = sessions.remove(player.getUniqueId());

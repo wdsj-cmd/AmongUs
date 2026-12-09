@@ -30,6 +30,8 @@ public final class PlayerGameState {
     private volatile int markerColor = -1;
     private volatile int emergencyMeetingsUsed;
     private long lastBoneReportHintAt;
+    private volatile long killReadyAt;
+    private long killReadyAnnouncedAt;
 
     public PlayerGameState(UUID playerId, Role role, SpawnPoint entrance) {
         this.playerId = playerId;
@@ -123,6 +125,36 @@ public final class PlayerGameState {
 
     public int markerColor() {
         return markerColor;
+    }
+
+    public long killReadyAt() {
+        return killReadyAt;
+    }
+
+    public long killCooldownSeconds(long now) {
+        long remaining = killReadyAt - now;
+        return remaining <= 0L ? 0L : 1L + (remaining - 1L) / 1000L;
+    }
+
+    public synchronized boolean markKillReadyNotice(long now) {
+        if (killReadyAt <= 0L || now < killReadyAt || killReadyAnnouncedAt == killReadyAt) {
+            return false;
+        }
+        killReadyAnnouncedAt = killReadyAt;
+        return true;
+    }
+
+    synchronized void resetKillCooldown(long readyAt) {
+        killReadyAt = readyAt;
+    }
+
+    // Different targets may be checked concurrently on Folia; only one kill can consume this timer.
+    synchronized boolean consumeKillCooldown(long now, long durationMillis) {
+        if (now < killReadyAt) {
+            return false;
+        }
+        killReadyAt = now + durationMillis;
+        return true;
     }
 
     public void setMarkerColor(int value) {

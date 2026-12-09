@@ -4,8 +4,8 @@
 
 - 源码包名：`top.arcmc.amongus`
 - 下载：[GitHub Releases](https://github.com/wdsj-cmd/AmongUs/releases)
-- 更新：[v1.0.2 更新报告](docs/releases/v1.0.2.md) · [更新记录](CHANGELOG.md)
-- 示例地图：[`examples/test.yml`](examples/test.yml)
+- 更新：[2026-12-09 更新说明](docs/updates/2026-12-09.md) · [更新记录](CHANGELOG.md)
+- 示例地图：[`examples/test.yml`](examples/test.yml) · [`src/main/resources/maps/test2.yml`](src/main/resources/maps/test2.yml)
 
 ---
 
@@ -16,7 +16,7 @@
 | 服务端 | Lophine 26.3（Folia），MC 26.3 |
 | Java | Temurin 25.0.5 |
 | Paper API | 26.3.build.262-stable |
-| Gradle | 9.4.0（Gradle Wrapper） |
+| Gradle | 9.4.0（本机缓存） |
 | PacketEvents | 2.14.0（`folia-supported: true`） |
 | TrChat | 2.5.2（TabooLib 6.3 运行时模块） |
 | misidechat | 1.2.1-folia-trchat-test |
@@ -26,17 +26,13 @@
 ### 构建
 
 ```powershell
-.\gradlew.bat clean build
+# 项目已配置 Java 25 toolchain、Shadow、UTF-8 编码
+gradle build
+# 或使用本机缓存的 Gradle：
+& "$env:USERPROFILE\.gradle\wrapper\dists\gradle-9.4.0-bin\lcvyxq3t37f6mx9miaydrrgs\gradle-9.4.0\bin\gradle.bat" build
 ```
 
-Linux 或 macOS 上运行 `./gradlew clean build`。构建产物位于 `build/libs/amongus-1.0.2.jar`。
-
-### 安装
-
-1. 准备支持本插件的 Minecraft 26.3 Paper 或 Folia 服务端、Java 25 和 PacketEvents 2.14.0。
-2. 把 Release 中的 `amongus-1.0.2.jar` 放进服务端 `plugins/` 并启动。首次启动会生成全局配置和地图示例。
-3. 按实际世界和坐标设置 `plugins/amongus/maps/` 下的地图。进服后输入 `/amongus` 打开选图菜单。
-4. 需要对局聊天气泡时，安装 Release 附带的 MiSideChat；未安装 TrChat 时也支持活人气泡。使用 TrChat 时按下文配置频道。[MiSideChat v1.2.1](https://github.com/wdsj-cmd/maplegrove-misidechat/releases/tag/v1.2.1)
+产物：`build/libs/amongus-1.0.3-SNAPSHOT.jar`。复制到服务器的 `plugins/` 目录后重启。
 
 > 本插件是 legacy `plugin.yml` 插件；PacketEvents 通过 legacy 插件共享类加载器访问，TrChat 全部通过反射访问（不依赖 TabooLib 编译期类）。
 
@@ -75,22 +71,35 @@ Linux 或 macOS 上运行 `./gradlew clean build`。构建产物位于 `build/li
 - 开局冻结结束后进入 `PLAYING`，启动击杀冷却与会议启动冷却。
 
 ### 2.4 击杀 / 幽灵
+- 颜色辨认：Tab 玩家名后显示帽子颜色（存活和死者都保留）；与头顶名字、投票颜色一致。快捷栏第 4 格发放命名染料“我的颜色：红色”等，受对局物品保护。原版仅有 16 种染料，栗色、浅粉等扩展帽色使用相近染料，名称仍标明准确颜色。退出或结束对局恢复原有 Tab 名称/前缀。
+- 每名伪装者独立记录击杀冷却。成功击杀只重置本人冷却和本人目标轮廓，不影响队友；开局及会议结束统一重置各人的冷却。空刀、目标失效或距离/视线校验失败不消耗冷却，断线重连保留本局个人剩余冷却。 存活伪装者的计分板显示本人剩余秒数，归零显示“击杀：已就绪”，并只向本人发送一次聊天提醒；会议、死亡及对局结束期间不提醒。提示文字可在 `messages.kill.sidebar-cooldown`、`sidebar-ready`、`ready` 中调整；关闭计分板仍会收到到期提醒。
 - 伪装者人数按 `min(伪装者人数上限, max(1, floor(开局人数 / 4)))` 分配，房间中的“伪装者人数上限”可调 1～4，默认仍为 1。上限设为 4 时，12～15 人分配 3 名，16 人及以上最多分配 4 名；单人调试为 0 名。地图仍需提供足够的 `max-players` 和入场点才能容纳 16 人。
 - 伪装者手持击杀骨头时，其他玩家看到的是空手。冷却结束后，伪装者本人会看到范围内最近可击杀目标的轮廓，监控台假体也可成为目标。右键或左键挥臂触发击杀，左右键间隔 120ms 去重。
 - 死者：切旁观、对活人不可见（`hidePlayer` + `DestroyEntities` 发包）、发包玩家头颅尸体（虚拟 `ITEM_DISPLAY` + 交互实体）、进入死者频道。
 - **个人世界边界**：只给对局内玩家发送 `WrapperPlayServerWorldBorder`（中心/大小基于地图 region）；对局外玩家视角不受影响。边界外由服务端守卫强制 `teleportAsync` 拉回。
 - 幽灵越界保护：每 10 tick 检查，死者默认开启；存活玩家可配置（默认开启）。回到最后合法位置，兜底为入场点。
+- 击杀选人：距离与视线合格的普通人中，准星实际指向的玩家优先（多人重叠取射线先碰到的身体）；没有瞄准任何有效目标则取最近玩家。轮廓预览与击杀共用选人规则，仍在提交击杀时复查距离/隔墙和本人冷却。尸体头颅上方显示死者名字及 `[颜色]`，文字有墙体遮挡，报告或清理时一并移除。
 - 名字隔墙隐藏：对局开始时把参与者加入 `amongus_nametags` 队伍，隐藏能透墙的原版名字牌，再用虚拟 `TextDisplay` 显示玩家名。关闭文字的 `SEE_THROUGH` 标记，名字会被墙体遮挡；每 2 tick 跟随玩家更新，只向同局中实际跟踪且能看见该玩家的查看者发送。遵守地图视距（伪装者为 n+4）、死亡、管道与监控隐藏；关灯时普通人只能看见 4 格内的名字。会议期间跟随会议的玩家可见规则，对局结束移除虚拟名字并恢复原版名字牌。
 - 信息防泄露：对局世界的原版 `LOCATOR_BAR` 玩家定位条会关闭并在结束后恢复；对局中拦截 xaero/journeymap/voxelmap/minimap/radar/bluemap 等自定义通道，拒绝向小地图类模组提供位置数据。
+- 视距内实体恢复使用固定跟踪快照，每次刷新最多重配对 2 个实体，未成功收到生成包的目标至少间隔 1 秒重试；避免隐藏/显示回调反复改动遍历列表造成区域线程卡顿。限额不影响继续剔除视距外玩家，也不会强行显示被其他插件隐藏的玩家。
 - Folia 的原版名字隐藏只通过客户端队伍包完成，不调用它不支持的 Bukkit 记分板修改 API；隐藏、刷新、离局和停服恢复均走发包路径。其他插件发来的队伍创建或更新仍会被拦截，保留前后缀等属性并强制隐藏原版名字。
 - 同皮肤识别：每名玩家会获得一个唯一颜色的染色皮革头盔（20 色循环分配，颜色随玩家状态保存），头盔带绑定诅咒且标记为对局物品，不能自行取下或移动；对局结束由背包快照恢复原装备。
 - 对局名字下方另显示一行 `[颜色名]`，例如 `[红色]`，文字使用对应帽子的实际 RGB。支持全部 20 种系统颜色，随玩家状态保留；两行共用原有的隔墙遮挡和玩家可见规则。
+- 角色顺序与帽子颜色独立随机，伪装者不会固定占用红、蓝等前几个颜色；20 人以内颜色互不重复，超过 20 人沿用调色板循环复用。
 - 投票界面的玩家头颅在名字下方显示同样的 `[颜色名]`。投票聊天提示也会标注投票者的帽子颜色；开启公开投票时同时标注目标，例如 `玩家A[红色] 投给了 玩家B[蓝色]（1/5）`，匿名投票继续隐藏目标与跳过选择。
 - **TAB 兼容**：TAB 的 `scoreboard-teams` 模块会把自己的队伍 `NAME_TAG_VISIBILITY` 重设为可见，覆盖本插件的隐藏。插件现在同时在自己的 PacketEvents 出站监听里把所有发给对局玩家的队伍包强制改成 `NEVER`，并缓存原始队伍信息在开始/结束时补发；使用 TAB 时仍建议在 `plugins/TAB/config.yml` 设置 `scoreboard-teams.enabled: false`，然后 `/tab reload` 或重启。
 - 对局内存活玩家的可见距离可在每张地图的 YAML 中通过 `vision-distance` 设置，允许 0 到 128 格，0 表示不限制。省略时继承 `config.yml`，默认 16 格。超过距离的玩家实体会隐藏。
 - Xaero 小地图：`config.yml` 的 `xaero-mode` 支持 `OFF / FAIR_PLAY / FULL_DISABLE`。服务器通过隐藏颜色的系统聊天消息强制 Xaero 客户端进入公平模式（`FAIR_PLAY` 关闭实体雷达/洞穴模式，`FULL_DISABLE` 隐藏小地图），无需玩家手动设置；仅对遵守该协议的 Xaero 客户端有效，其他小地图模组需客户端自行关闭。
 - 监控台在地图 `cameras.console` 配置，存活玩家靠近后右键进入。摄像头由 `cameras.points` 定义并按配置顺序循环，`location: [x, y, z, yaw, pitch]` 指镜头位置和朝向。末影之眼可用 `model-location: [x, y, z]` 单独放置。
 - 监控台的望远镜带绿色高亮。摄像头被观看时发红光，当前镜头对它的观看者隐藏。选中快捷栏物品后右键使用。第 1 格铁门退出，第 2、3 格显示可用的切换按钮。只有两个镜头时保留一个切换按钮，退出后恢复原来的快捷栏。玩家在监控台留下可被击杀的人偶，死亡时尸体留在台旁。通信故障或会议开始会结束监控。
+- 俯视地图：配置 `map-view` 后，所有存活玩家快捷栏第 5 格会得到空地图，右键使用。普通模式复用监控的前三格退出/切换操作，原地留可被击杀的假体；监控与地图的假体上方都显示本人名字和帽子颜色，文字遵守可见距离、关灯及墙体遮挡。退出、会议、断线和被杀均清理视角与假体。
+- 地图/监控假体：跳跃或下落时打开会把假体脚部对齐脚下4格内最近的碰撞面，半砖、台阶保留实际高度；名字、击杀判定与退出位置使用同一坐标。附近没有落脚点时需落稳后再打开，提示可在 `messages.camera.ground-required` 修改。管道地图不生成假体，会议地图仍返回原会议座位。
+- 会议中倒计时独占ActionBar；地图的打开、切换、定时操作提示及退出清屏都不会覆盖倒计时。会议外继续显示地图/监控提示，按钮物品说明不受影响。
+- 开图音效单独配置在全局 `config.yml` 的 `map-open-sound`：`id: minecraft:item.book.page_turn`、`volume: 1.0`。支持原版/资源包音效；音量0关闭，`/amongus reload config`后下一次打开生效。普通/管道/会议地图成功打开时只向本人播放一次，切换镜头、关闭、拒绝或传送失败不播放，监控继续独立处理。
+- 管道对齐：`vents.offset`及单入口`offset`的X/Z同时用于门板和人物位置，人物脚部Y仍取`location`中的Y；offset.Y只调整门板/点击判定高度，避免把人物埋进地板。进入、切换、俯视位置柱、关图返回、会议前位置回忆使用相同的人物坐标。未配置offset的旧地图保留原坐标。
+- 地图自由视角：普通、管道和会议俯视都可自由转头；地图点位配置的 yaw/pitch 只决定进入或切换时的初始角度，监控镜头仍固定朝向。位置标记使用加粗的全亮发光柱、底部金色十字和放大文字（你的位置 / 会前位置 / 当前管道），只发给本人；文字可在 `messages.map-view.marker-self`、`marker-meeting`、`marker-vent` 自定义。
+- 位置光柱：普通状态打开地图也会持续显示仅本人可见的信标样式光柱，标记原地身体；切换镜头不改变标记位置。会议期间存活玩家可关闭投票界面后打开地图，光柱显示本次会议开始前的身体/当前管道位置，而不是会议座位或空中镜头。退出地图回到会议座位并继续冻结，再用石头按钮打开投票；会后先关闭地图并返回座位再解除冻结。
+- 管道俯视：管道内第 4 格保留空地图，打开后使用 `map-view.vent-point` 固定镜头，无地面假体；前三格管道移动/离开按钮保持不变。切换管道只改变当前出口和仅本人可见的信标样式光柱，镜头不移动；地图右键采用 250ms 去重，避免对墙点击产生的方块/空气双事件立刻关闭视角；再次右键空地图返回当前出口并留在管道，右键铁门则从当前出口离开。传送尚未完成时不接受再次切换。通讯故障同监控一样结束俯视。
 - 伪装者管道使用 `vents.points` 配置入口坐标和 `links` 相连关系，连接会自动双向补全。存活伪装者右键高亮的入口进入后原地冻结、对其他人隐身，并看到相连管道的高亮。快捷栏从左到右显示退出铁门和可用的切换物品。弩和箭按方向切换，名称显示目标管道。只有一个目的地时只显示箭。进入和离开时播放短暂传送门粒子。主动或强制退出都会恢复原来的快捷栏物品及选中槽。
 - 中途退出后，插件等待 `config.yml` 的 `disconnect-grace-seconds`（默认 30 秒）。宽限内重连的存活玩家恢复对局物品、身份和可见性，已死亡的玩家继续旁观。宽限结束仍未回来时，移除该玩家的任务并重新检查剩余人数和胜负。
 - 胜负：所有伪装者出局 → 普通人；伪装者数 ≥ 存活普通人数 → 伪装者；所有真任务完成 → 普通人。
@@ -116,7 +125,7 @@ Linux 或 macOS 上运行 `./gradlew clean build`。构建产物位于 `build/li
   - 箱子 GUI：密码键盘 `password`、连接电线 `wires`、按序点击 1~9 `sequence`、刷卡验证 `swipe`（命名牌指针以随机速度移动，每次回弹换速度，进绿区时点击）、解锁舱门 `manifold`（1~10 按序）、护盾系统 `shields`（翻转自身+相邻节点全部点亮）、检验样本 `sample`（开始检验后可关闭 GUI 离开，倒计时保存在 TaskManager 并显示在侧边栏，完成后回到任务点找异常样本）、配电 `divert`（两步长任务）、击落陨石 `asteroid`（石头每 3 秒随机换位，点击 10 次完成，每次点击在配置的 explosion 坐标轮流播放爆炸特效；爆炸属于“任务可视化”，关闭后不播放）。
   - 航向校准 `heading` 用箭头调整偏航角和俯仰角。航线规划 `course` 只允许移动到相邻安全格。
   - 垃圾处理 `waste` 先把废料分类并封箱，再去排放口泄压出舱。引擎补给 `refuel` 先在仓库调压封罐，再到引擎端输送燃料。用 `next-point` 连接两处终端。
-  - 站桩读条：下载并上传数据 `data_transfer`（两步长任务）、扫描 `scan`。
+  - 下载并上传数据 `data_transfer`：两步长任务，分别打开下载、上传进度 GUI；中央21格由红玻璃板逐步变成绿玻璃板，显示百分比与剩余秒数。关闭界面或离开任务点取消当前阶段，重开从本阶段0%开始，已完成的上一步保留。扫描 `scan` 保持站桩读条。
   - 清理管道 `clean_vent`：靠近分配到的管道口打开界面，取走五件随机摆放的杂物即可完成。地图可把此短任务设在管道的入口坐标上。
 - 定时类 GUI（`swipe` / `sample`）关闭界面或会议开始时自动取消计时任务。
 - **任务进度**：每局按房间设置分配一次任务。已完成的任务会带着 ✔ 在列表里保留 10 秒，之后隐藏。BossBar 和任务胜利判定继续按原分配清单统计，玩家退出宽限超时等对局规则仍会调整计数。
@@ -124,7 +133,7 @@ Linux 或 macOS 上运行 `./gradlew clean build`。构建产物位于 `build/li
 - 房间设置「任务可视化」开启时，扫描（`scan`）读条期间会在玩家头顶显示光环，光点沿身体向下落。`shields` 完成时在玩家周围生成向外飞散的光圈和火花。`asteroid` 每次点击陨石时在配置的 `explosions` 坐标播放爆炸粒子与音效。垃圾排放会从终端喷出云雾和碎屑，交付引擎燃料会喷出火花和烟。关闭「任务可视化」后，这些效果停止发送。
 - 扫描读条期间仅扫描者听到信标环境音，完成或中断时停止。
 - 读条时长：任务点 `wait-seconds` 优先；扫描用地图 `tasks.scan-seconds`，检验样本用 `tasks.sample-seconds`，数据传输用 `tasks.data-transfer-seconds`；地图未配置时回退全局 `config.yml`。
-- 下载/上传读条时间可在 map 文件中配置：地图级 `tasks.data-transfer-seconds`，或任务点 `wait-seconds` / `download-seconds` 单独覆盖。
+- 下载/上传 GUI 倒计时时间可在 map 文件中配置：地图级 `tasks.data-transfer-seconds`，或任务点 `wait-seconds` / `download-seconds` 单独覆盖。
 - 公共任务全员相同；短/长任务按房间设置随机。
 - **伪装者假任务**：按房间任务数生成同样的假任务列表，侧边栏显示“假任务：N”并逐条列出 `（假）`；任务点只发送发光显示实体（仅伪装者可见），**不注册 Interaction、不打开 GUI、不参与任务进度**，右键/左键击杀不会被任务点拦截。`/amongus tasks` 也会列出假任务。
 - **Tab 列表防泄露**：死亡玩家和进入管道的伪装者使用实体隐藏 + 单独补发 `PlayerInfo` tab 条目，名字不会从 tab 消失，无法通过 tab 判断谁死亡/谁在管道。
@@ -135,8 +144,9 @@ Linux 或 macOS 上运行 `./gradlew clean build`。构建产物位于 `build/li
 - 全局 BossBar：`ALWAYS / MEETING / NEVER` 三种模式。
 - 会议开始关闭任务 GUI、暂停高亮/指引；会议结束恢复。
 - 死者任务：死亡后固定旁观。房间设置“死者做任务”关闭时不能做；开启后由“死者任务方式”决定：
-  - 自动读秒（`dead-task-auto: true`，默认）：右键任务点后站立读条，全局 10 tick 巡检推进，不依赖实体调度器；读条秒数支持地图级 `dead-task.stand-seconds` 覆盖。
-  - 手动 GUI（`dead-task-auto: false`）：右键任务点后临时切冒险模式打开任务 GUI；关闭界面、完成任务或阶段推进会立即恢复旁观模式；站桩类任务仍使用读条。
+  - 自动读秒（`dead-task-auto: true`，默认）：靠近任务点后站立读条，每 10 tick 巡检推进；右键同一任务沿用当前进度，重复点击不重置或另开读秒。读条秒数支持地图级 `dead-task.stand-seconds` 覆盖。
+  - 手动 GUI（`dead-task-auto: false`）：右键任务点后临时切冒险模式打开任务 GUI；关闭界面、完成任务或阶段推进会立即恢复旁观模式；站桩类任务仍使用读条，靠近任务点不会自动启动读秒。
+- 同点任务占用按玩家独立：一条任务链开始推进后，必须先完成整条链，才能开始另一条共用坐标的任务。例如配电室→上引擎完成后，才可回配电室做下一条配电任务；不同任务 ID 但相同坐标也受限制。整链检查共用终点，避免两条任务进行到一半互相锁住。供油等同一条链内部返回同一位置仍正常，死者自动读秒也遵守该规则。
 - 所有真任务完成 → 普通人胜利。
 
 ### 2.7 聊天 / 死者频道（TrChat + misidechat）
@@ -485,7 +495,7 @@ CREATE TABLE inventory_snapshots (
 2. **活人发送者保留 TrChat 格式**
    - 活人在 `AmongUsGame` 频道发言；
    - `TrChatReceiveEvent` 按收件人过滤。默认仅投递给同一局的存活玩家，`alive-scope-only` 控制 TrChat 投递是否限制在本局。
-   - 活人与死者的对局消息双向隔离，旧配置 `dead-can-see-alive-chat` 无论设置为何值都会按隔离规则处理。是否只允许活人在会议发言仍由 `alive-only-in-meeting` 控制。
+   - TrChat 联动中的活人与死者保持双向隔离。无 TrChat 时启用 `dead-can-see-alive-chat` 可让同局死者接收活人发言，默认开启。`alive-only-in-meeting` 控制活人是否只在会议发言。
 
 3. **多层兜底**
    - `TrChatSendEvent`：对局内玩家在错误频道发言 → 取消；
@@ -503,7 +513,7 @@ CREATE TABLE inventory_snapshots (
 ### 6.3 misidechat
 - misidechat 只对 `trchat.channels` 白名单内的频道生成漂浮文字。
 - **不要**把 `AmongUsDead` 加入白名单。
-- 如果希望活人对局聊天气泡，可加入 `AmongUsGame`，例如 `[Normal, AmongUsGame]`。死者消息由 AmongUs 投递。
+- 如果希望活人对局聊天气泡，可加入 `AmongUsGame`（测试服已配置为 `[Normal, AmongUsGame]`）；死者消息永远不经过 TrChat，因此不会触发气泡。
 - 插件启动会检查该白名单，若发现死者频道会告警（`chat.misidechat-guard`）。
 - 配置修改后需要重启服务器（misidechat 在启动时读取该列表）。
 
@@ -713,7 +723,7 @@ room-label:
 3. **离线模式皮肤**：测试服 `online-mode=false`，尸体头颅皮肤取决于服务端玩家档案；安装 SkinsRestorer 等皮肤插件后效果更好。
 4. **旁观模式 GUI**：插件可服务端打开任务 GUI，但旁观客户端右键交互实体不稳定；死者任务默认采用 `AUTO → STAND` 站立读条，已验证。未做真实客户端旁观 GUI 点击测试。
 5. **崩溃恢复**：背包/盔甲/副手与基础状态已写入 `inventory_snapshots`；中途退出或崩溃后未重连的玩家会在下次进服时按 `restored=0` 标记恢复。
-6. **气泡**：将 `AmongUsGame` 加入 MiSideChat 的频道白名单并重启服务端，即可为活人对局频道启用气泡。
+6. **气泡**：本测试服已把 `AmongUsGame` 加入 misidechat 白名单（`[Normal, AmongUsGame]`），活人对局聊天气泡已启用；迁移到新服务器时需在 misidechat 配置中同步添加并重启。死者气泡已从机制上屏蔽。
 7. `debug opentask` 的选择器逻辑有历史遗留问题，当前 debug 代码已改为直接遍历任务；不影响真实右键交互路径。
 8. **热重载注意**：PlugManX 等工具热重载时，如果旧 classloader 已失效，可能出现 `NoClassDefFoundError`（例如找不到 `PlayerGameState`）。插件已加入开局异常回滚，不会因此永久锁图；但完整启动/首次部署后建议正常重启一次服务器，之后再使用热重载。
 
@@ -764,10 +774,50 @@ execute in minecraft:overworld run weather clear
 forceload add 1000 1000 1060 1060
 ```
 
-将 [`examples/test.yml`](examples/test.yml) 复制到服务器的 `plugins/amongus/maps/`，再执行 `/amongus reload maps`。
+地图配置位于服务器的 `plugins/amongus/maps/`，可参考 `examples/test.yml`。
 
 ---
 
 ## 13. 致谢
 
 选图菜单、排队表现和部分代码实现借鉴了 MeowsHideAndSeek。感谢项目作者 [WindsorMacmillan](https://github.com/WindsorMacmillan)。
+
+### 俯视地图配置示例
+
+放在每张地图文件顶层，与 `cameras` 同级，旧地图不添加则不启用；不要求配置监控台。源码默认地图和测试服三张地图已附带带注释的点位。
+
+```yaml
+map-view:
+  enabled: true
+  points:
+    - id: whole
+      room: "全图俯视"
+      location: [-129.5, 96, -151.5, 0, 90]
+    - id: angled
+      room: "反向俯视"
+      location: [-129.5, 70, -151.5, 180, 90]
+  vent-point: [-129.5, 96, -151.5, 0, 90]
+```
+
+`location` / `vent-point` 是眼睛的 `[x, y, z, yaw, pitch]`，`pitch: 90` 垂直向下；横向坐标须在地图区域内，Y 可以高于区域但须在世界高度内。不写 `vent-point` 时用第一个普通俯视点。点位 ID 在各自列表内唯一。根据地图屋顶、尺寸及实际视野调整镜头，插件不移除屋顶方块。光柱通过私人发包显示实体实现，不更改世界、不激活真实信标。查看地图不解除原有玩家实体视距限制。提示文字在 `messages.map-view`，按钮受对局物品保护。
+### 俯视地图上的房间名称
+
+在每张地图现有的 `map-view` 下增加 `rooms`。所有条目会以空中悬浮字显示给正在查看地图的本人，普通地图、管道地图、会议地图都可见；退出即清理。门口常驻 `room-label` / `room-labels` 继续独立配置。
+
+```yaml
+  rooms:
+    # 最简写法：范围不是必填，只给名称和文字坐标即可。
+    - name: "<gold><bold>餐厅"
+      label-location: [-111.5, -15, -173.5]
+      scale: 8.0  # 可选，默认8，允许大于0且不超过16。
+
+    # 可选范围：两个角都填。未写label-location时，放在范围中心上方3格。
+    - name: "<gold><bold>医疗室"
+      pos1: [-148, -26, -168]
+      pos2: [-133, -19, -153]
+      # label-location: [-140, -15, -161]  # 可单独覆盖文字位置。
+```
+
+`name` 支持 MiniMessage。`id` 可省略；填写时须在列表内唯一，使用小写字母/数字/下划线/连字符。`pos1` 与 `pos2` 是整数方块坐标，范围为可选配置，不限制玩家移动。填写范围时可以省略 `label-location`；未填写范围时必须指定文字坐标。默认地图、test/test2和飞船已补初始点位；飞船合并同房间的门口/南北侧等任务区域，保留14个主要房间名，点位可按实际画面继续调整。
+地图位置柱固定沿世界Y轴竖直向上，忽略身体的yaw/pitch；高度限制为1～18格，避免伸过镜头横穿画面。房间名和位置提示的基础字号为8倍，按观看距离继续放大，补偿倍率最高3倍；切换镜头会重新计算。客户端FOV不会发给服务端，插件按高空/广角观看预留字号。各房间可用 `scale` 调整基础大小。地图示例的两个初始镜头均改为正俯视，自由转头仍保留。
+下载/上传的打开菜单音效可在全局 `task-menu-open-sounds.data_transfer` 中自定义，默认 `minecraft:block.note_block.bit`，音量0静音；界面文字位于 `messages.task.data-transfer`。存活玩家和关闭自动任务的死者使用此GUI，自动死者任务保持原有自动读秒。开会、死亡、断线或任务失效会清理进度界面和计时器。
