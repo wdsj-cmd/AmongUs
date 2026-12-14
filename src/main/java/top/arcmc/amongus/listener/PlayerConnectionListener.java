@@ -8,6 +8,7 @@ import org.bukkit.event.player.AsyncPlayerPreLoginEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import top.arcmc.amongus.game.GameManager;
+import top.arcmc.amongus.compat.ConnectionAddresses;
 import top.arcmc.amongus.game.PlayerStateResetter;
 import top.arcmc.amongus.gui.MainMenuGui;
 import top.arcmc.amongus.hook.ChatService;
@@ -47,17 +48,24 @@ public final class PlayerConnectionListener implements Listener {
     @EventHandler(priority = EventPriority.MONITOR)
     public void onPreLoginForInventory(AsyncPlayerPreLoginEvent event) {
         if (event.getLoginResult() == AsyncPlayerPreLoginEvent.Result.ALLOWED) {
-            var connection = event.getConnection();
-            // 关闭事件使用服务器用于玩家的地址，代理转发时可能与原始套接字地址不同。
-            var address = connection == null ? event.getRawSocketAddress() : connection.getClientAddress();
             var profileId = event.getPlayerProfile().getId();
-            resetter.beginConnection(profileId == null ? event.getUniqueId() : profileId, address);
+            var uuid = profileId == null ? event.getUniqueId() : profileId;
+            if (ConnectionAddresses.supportsSocketEvents()) {
+                resetter.beginConnection(uuid, ConnectionAddresses.preLogin(event));
+            } else {
+                var connection = event.getConnection();
+                resetter.beginLegacyConnection(uuid, connection, connection == null ? null : connection::isConnected);
+            }
         }
     }
 
     @EventHandler(priority = EventPriority.MONITOR)
     public void onConnectionClose(PlayerConnectionCloseEvent event) {
-        resetter.endConnection(event.getPlayerUniqueId(), event.getSocketAddress());
+        if (ConnectionAddresses.supportsSocketEvents()) {
+            resetter.endConnection(event.getPlayerUniqueId(), ConnectionAddresses.closed(event));
+        } else {
+            resetter.onLegacyConnectionClose(event.getPlayerUniqueId());
+        }
     }
 
     @EventHandler(priority = EventPriority.MONITOR)

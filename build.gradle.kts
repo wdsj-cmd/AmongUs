@@ -11,7 +11,7 @@ repositories {
 }
 
 dependencies {
-    compileOnly("io.papermc.paper:paper-api:26.3.build.262-stable")
+    compileOnly("io.papermc.paper:paper-api:1.21.10-R0.1-SNAPSHOT")
     // PacketEvents 由服务端插件提供，运行时通过 legacy 插件共享类加载器访问。
     // 使用 spigot 构件是为了拿到 SpigotConversionUtil（Bukkit ItemStack -> 发包 ItemStack）。
     compileOnly("com.github.retrooper:packetevents-spigot:2.14.0")
@@ -24,6 +24,7 @@ java {
 // 源码与注释使用 UTF-8；避免 Windows 默认 GBK 导致中文注释编译失败。
 tasks.withType<org.gradle.api.tasks.compile.JavaCompile>().configureEach {
     options.encoding = "UTF-8"
+    options.release.set(21)
 }
 
 tasks {

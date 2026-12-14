@@ -2,6 +2,14 @@
 
 [← 项目首页](../../README.md) · [文档导航](README.md)
 
+### 旧版服务端插件红名
+
+- `Unsupported API version 26.3`：加载的是旧版插件 JAR，其 API 声明高于服务端版本。替换为兼容构建并完整重启；仅升级 Java 无法解决。
+- `UnsupportedClassVersionError`：插件或依赖的字节码高于当前 Java。当前兼容构建目标为 Java 21；26.x 服务端仍需 Java 25。
+- `NoSuchMethodError`／`NoClassDefFoundError`：核对[实测版本表](installation.md#服务端兼容范围)，不要只改 `plugin.yml` 伪装成低版本兼容。提交问题时附启动日志、服务端版本、Java 版本与 PacketEvents 版本。
+
+### 其他限制
+
 1. **Lophine 控制台插件命令 bug**：从控制台直接执行本插件命令会触发 `CommandSourceStack.getLevel() == null` 的 NPE（Lophine 平台问题）。请使用：
    `execute in minecraft:overworld run amongus ...`
    或将命令交给玩家执行。Paper 无此问题。

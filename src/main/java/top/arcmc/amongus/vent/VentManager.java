@@ -1,5 +1,7 @@
 package top.arcmc.amongus.vent;
 
+import com.github.retrooper.packetevents.PacketEvents;
+import com.github.retrooper.packetevents.manager.server.ServerVersion;
 import com.github.retrooper.packetevents.protocol.entity.data.EntityData;
 import com.github.retrooper.packetevents.protocol.entity.data.EntityDataTypes;
 import com.github.retrooper.packetevents.protocol.entity.type.EntityTypes;
@@ -435,7 +437,9 @@ public final class VentManager {
                 new EntityData<>(4, EntityDataTypes.BOOLEAN, true),
                 new EntityData<>(5, EntityDataTypes.BOOLEAN, true),
                 new EntityData<>(15, EntityDataTypes.BYTE, (byte) 0x01),
-                new EntityData<>(18, EntityDataTypes.INT, 2)
+                // 26.2 introduced AbstractCubeMob and moved slime size from index 16 to 18.
+                new EntityData<>(PacketEvents.getAPI().getServerManager().getVersion()
+                        .isNewerThanOrEquals(ServerVersion.V_26_2) ? 18 : 16, EntityDataTypes.INT, 2)
         );
     }
 

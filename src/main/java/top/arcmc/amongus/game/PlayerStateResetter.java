@@ -23,6 +23,7 @@ import java.nio.ByteBuffer;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashSet;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -31,6 +32,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.RejectedExecutionException;
+import java.util.function.BooleanSupplier;
 
 /**
  * 玩家状态兜底重置（参考 MeowsHideAndSeek 的 PlayerStateResetter）。
@@ -52,6 +54,7 @@ public final class PlayerStateResetter {
     private final NamespacedKey storedCursor;
     private final Object[] loginLocks = new Object[64];
     private final ConcurrentHashMap<UUID, Set<SocketAddress>> connections = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<UUID, Map<Object, BooleanSupplier>> legacyConnections = new ConcurrentHashMap<>();
     private final Set<UUID> offlineAttempts = ConcurrentHashMap.newKeySet();
     private final Set<UUID> deferredCursors = ConcurrentHashMap.newKeySet();
     private final ConcurrentHashMap<UUID, Player> primaryRestores = new ConcurrentHashMap<>();
@@ -81,13 +84,49 @@ public final class PlayerStateResetter {
             active.remove(address);
             return active.isEmpty() ? null : active;
         });
+        afterConnectionClose(uuid);
+    }
+
+    public void beginLegacyConnection(UUID uuid, Object identity, BooleanSupplier isConnected) {
+        synchronized (loginLock(uuid)) {
+            legacyConnections.compute(uuid, (key, active) -> {
+                Map<Object, BooleanSupplier> tracked = active == null ? new IdentityHashMap<>() : active;
+                // A synthetic event without a native connection cannot authorize an offline write.
+                tracked.put(identity == null ? new Object() : identity, isConnected == null ? () -> true : isConnected);
+                return tracked;
+            });
+        }
+    }
+
+    public void onLegacyConnectionClose(UUID uuid) {
+        // IP-only events can belong to another rejected attempt. Check actual connection state.
+        afterConnectionClose(uuid);
+    }
+
+    private void afterConnectionClose(UUID uuid) {
         Player previous = primaryRestores.get(uuid);
         if (previous != null && !previous.isOnline()) {
             primaryRestores.remove(uuid, previous);
         }
         if (plugin.isEnabled()) {
-            scheduler.runAsyncLater(() -> tryOfflineRecovery(uuid), 2L);
+            scheduler.runAsyncLater(() -> {
+                synchronized (loginLock(uuid)) { hasLiveLegacyConnection(uuid); }
+                tryOfflineRecovery(uuid);
+            }, 2L);
         }
+    }
+
+    /** Called under loginLock, including immediately before offline file writes. */
+    private boolean hasLiveLegacyConnection(UUID uuid) {
+        Map<Object, BooleanSupplier> tracked = legacyConnections.get(uuid);
+        if (tracked == null) return false;
+        tracked.values().removeIf(connected -> {
+            try { return !connected.getAsBoolean(); }
+            catch (RuntimeException unavailable) { return false; }
+        });
+        if (!tracked.isEmpty()) return true;
+        legacyConnections.remove(uuid, tracked);
+        return false;
     }
 
     private Object loginLock(UUID uuid) {
@@ -101,6 +140,14 @@ public final class PlayerStateResetter {
     }
 
     public void retryPendingRecoveries() {
+        // A disconnect during async pre-login may not emit the old close event at all.
+        if (!legacyConnections.isEmpty()) {
+            scheduler.runAsync(() -> {
+                for (UUID uuid : legacyConnections.keySet()) {
+                    synchronized (loginLock(uuid)) { hasLiveLegacyConnection(uuid); }
+                }
+            });
+        }
         queueCompletedRecoveries(0L);
         for (UUID uuid : deferredCursors) {
             Player player = Bukkit.getPlayer(uuid);
@@ -153,7 +200,8 @@ public final class PlayerStateResetter {
                         return CompletableFuture.completedFuture(null);
                     }
                     synchronized (loginLock(uuid)) {
-                        if (connections.containsKey(uuid) || Bukkit.getPlayer(uuid) != null || games.isInMatch(uuid)) {
+                        if (connections.containsKey(uuid) || hasLiveLegacyConnection(uuid)
+                                || Bukkit.getPlayer(uuid) != null || games.isInMatch(uuid)) {
                             return CompletableFuture.completedFuture(null);
                         }
                         try {
