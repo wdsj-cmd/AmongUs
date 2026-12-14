@@ -43,6 +43,7 @@ tasks {
     processResources {
         filteringCharset = "UTF-8"
         val props = mapOf("version" to version)
+        inputs.properties(props)
         filesMatching("plugin.yml") {
             expand(props)
         }
