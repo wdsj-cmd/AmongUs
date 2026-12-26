@@ -59,7 +59,7 @@ public final class GuiHolder implements InventoryHolder {
         buttons.clear();
     }
 
-    boolean hasButton(int slot) {
+    public boolean hasButton(int slot) {
         return slot >= 0 && buttons.get(slot);
     }
 

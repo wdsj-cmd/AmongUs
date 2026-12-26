@@ -103,6 +103,26 @@ public final class PluginConfig {
         return configuredSound("map-open-sound", BOOK_OPEN_SOUND);
     }
 
+    public Sound guardianShieldBreakSound() {
+        return configuredSound("guardian-shield-break-sound", "minecraft:item.shield.break");
+    }
+
+    public record ShiftDelays(long transformRecovery, long revertWindup, long revertRecovery) {}
+
+    public ShiftDelays shiftDelays() {
+        return new ShiftDelays(shiftMillis("transform-recovery"), shiftMillis("revert-windup"), shiftMillis("revert-recovery"));
+    }
+
+    private long shiftMillis(String key) {
+        double seconds = config.getDouble("shapeshifter-timing." + key + "-seconds", 0.5);
+        return Double.isFinite(seconds) ? Math.round(Math.clamp(seconds, 0.0, 30.0) * 1000) : 500L;
+    }
+
+    public Sound shapeshiftSound(boolean entering) {
+        return entering ? configuredSound("shapeshifter-sounds.transform", "minecraft:entity.evoker.prepare_summon")
+                : configuredSound("shapeshifter-sounds.revert", "minecraft:entity.illusioner.mirror_move");
+    }
+
     public Sound meetingStartSound() {
         return configuredSound("meeting-start-sound", "minecraft:block.anvil.use");
     }

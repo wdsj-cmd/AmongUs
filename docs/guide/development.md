@@ -8,7 +8,8 @@
 
 1. 实现 `top.arcmc.amongus.role.Role`（id、显示名、阵营、描述、`onAssign/onGameStart/onKill/onMeetingStart/onMeetingEnd/onDeath`）。
 2. 在 `RoleRegistry` 构造函数中 `register(new YourRole())`。
-3. 当前开局按 `Faction.IMPOSTOR` 分配伪装者；若新增特殊职业，可在 `GameRoom.startMatch` 的角色分配处按设置扩展。
+3. `RoleRegistry.assignRoles` 按阵营和房间偏好分配开局职业。`assignedOnDeath()` 返回 true 的职业会跳过开局抽取，需另行接入死亡流程。守护天使可参考 `GuardianAngels`，按房间保存死后身份，保留玩家的原始阵营和职业。
+4. 普通人职业的主动、被动技能统一检查 `GameRoom.roleWithActiveAbilities`。持续效果还需要在通讯故障、会议及对局结束时处理清理。
 
 ## 任务
 

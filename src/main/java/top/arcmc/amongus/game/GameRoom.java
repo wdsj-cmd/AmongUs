@@ -38,6 +38,8 @@ import top.arcmc.amongus.packet.PacketEffects;
 import top.arcmc.amongus.packet.PlayerVisibility;
 import top.arcmc.amongus.packet.PlayerWorldBorder;
 import top.arcmc.amongus.role.Faction;
+import top.arcmc.amongus.role.GuardianAngelRole;
+import top.arcmc.amongus.role.ShapeshifterRole;
 import top.arcmc.amongus.role.Role;
 import top.arcmc.amongus.role.RoleContext;
 import top.arcmc.amongus.role.RoleRegistry;
@@ -90,6 +92,7 @@ public final class GameRoom {
     private static final int IMPOSTOR_MEETING_BUTTON_SLOT = 1;
     private static final int CREWMATE_MEETING_BUTTON_SLOT = 7;
     private static final Particle.DustOptions KILL_DUST = new Particle.DustOptions(Color.fromRGB(0xB62D3C), 1.05F);
+    private static final Particle.DustOptions SHIELD_DUST = new Particle.DustOptions(Color.fromRGB(0x64E7FF), 1.25F);
     private static final Particle.DustOptions KILL_SLASH = new Particle.DustOptions(Color.fromRGB(0xF53446), 1.45F);
     private static final double WITNESS_VIEW_COSINE = Math.cos(Math.toRadians(55));
     // Blindness cuts off distant entities even if the map's normal view distance is larger.
@@ -115,6 +118,8 @@ public final class GameRoom {
     private final PlayerVisibility visibility;
     private final GhostGuard ghostGuard;
     private final MeetingManager meetingManager;
+    private final GuardianAngels guardians;
+    private final Shapeshifters shapeshifters;
     private final TaskManager taskManager;
     private final VentManager ventManager;
     private final CameraManager cameraManager;
@@ -201,6 +206,8 @@ public final class GameRoom {
         this.defaultSettings = defaultSettings;
         this.freeze = freeze;
         this.roles = roles;
+        this.guardians = new GuardianAngels(this, messages, scheduler);
+        this.shapeshifters = new Shapeshifters(this, plugin, messages, config, scheduler, entities);
         this.corpses = corpses;
         this.visibility = visibility;
         this.ghostGuard = new GhostGuard(plugin, scheduler, config, map);
@@ -391,6 +398,14 @@ public final class GameRoom {
         return meetingManager;
     }
 
+    public GuardianAngels guardians() {
+        return guardians;
+    }
+
+    public Shapeshifters shapeshifters() {
+        return shapeshifters;
+    }
+
     public VentManager ventManager() {
         return ventManager;
     }
@@ -483,6 +498,8 @@ public final class GameRoom {
                 caller.recordEmergencyMeeting();
             }
             killPreview.clearOutlines();
+            guardians.interrupt();
+            shapeshifters.interrupt();
             sabotage.onMeetingStart(!emergency);
             return MeetingStartResult.STARTED;
         }
@@ -852,6 +869,7 @@ public final class GameRoom {
         }
         if (!ended && state.get() != GameState.WAITING) {
             // forceEnd 在极端异常下也可能失败，至少解除地图锁。
+            shapeshifters.clear();
             nameplates.stop();
             tabColors.stop();
             participants.clear();
@@ -1063,6 +1081,8 @@ public final class GameRoom {
 
         participants.clear();
         removedParticipants.clear();
+        guardians.clear();
+        shapeshifters.clear();
         for (int i = 0; i < candidates.size(); i++) {
             UUID id = candidates.get(i);
             Role role = assignedRoles.get(i);
@@ -1435,6 +1455,12 @@ public final class GameRoom {
         sabotage.giveMenuItem(player, gameState);
         giveColorMarker(player, gameState);
         cameraManager.giveMapItem(player, 4);
+        if (ShapeshifterRole.ID.equals(gameState.role().id())) {
+            inventory.setItem(5, createGameItem(Material.ECHO_SHARD, "shapeshifter.item",
+                    List.of(messages.component("shapeshifter.lore")), Keys.SHAPESHIFT));
+        } else {
+            removeGameItem(inventory, 5, Keys.SHAPESHIFT);
+        }
     }
 
     private static int meetingButtonSlot(Faction faction) {
@@ -1485,6 +1511,18 @@ public final class GameRoom {
         if (rgb < 0) {
             return;
         }
+        player.getInventory().setHelmet(colorHelmet(rgb));
+        ItemStack dye = new ItemStack(top.arcmc.amongus.util.PlayerColors.dye(rgb));
+        dye.editMeta(dyeMeta -> {
+            dyeMeta.displayName(Text.upright(messages.component("start.item.color", "color", top.arcmc.amongus.util.PlayerColors.name(rgb)))
+                    .color(net.kyori.adventure.text.format.TextColor.color(rgb)));
+            dyeMeta.lore(Text.uprightLines(List.of(messages.component("start.item.color-lore"))));
+            dyeMeta.getPersistentDataContainer().set(Keys.COLOR_MARKER, PersistentDataType.BYTE, (byte) 1);
+        });
+        player.getInventory().setItem(3, dye);
+    }
+
+    public static ItemStack colorHelmet(int rgb) {
         ItemStack helmet = new ItemStack(Material.LEATHER_HELMET);
         ItemMeta meta = helmet.getItemMeta();
         if (meta instanceof org.bukkit.inventory.meta.LeatherArmorMeta leather) {
@@ -1498,15 +1536,7 @@ public final class GameRoom {
                     org.bukkit.persistence.PersistentDataType.BYTE, (byte) 1);
             helmet.setItemMeta(leather);
         }
-        player.getInventory().setHelmet(helmet);
-        ItemStack dye = new ItemStack(top.arcmc.amongus.util.PlayerColors.dye(rgb));
-        dye.editMeta(dyeMeta -> {
-            dyeMeta.displayName(Text.upright(messages.component("start.item.color", "color", top.arcmc.amongus.util.PlayerColors.name(rgb)))
-                    .color(net.kyori.adventure.text.format.TextColor.color(rgb)));
-            dyeMeta.lore(Text.uprightLines(List.of(messages.component("start.item.color-lore"))));
-            dyeMeta.getPersistentDataContainer().set(Keys.COLOR_MARKER, PersistentDataType.BYTE, (byte) 1);
-        });
-        player.getInventory().setItem(3, dye);
+        return helmet;
     }
 
     private ItemStack createGameItem(Material material, String nameKey, List<Component> lore, NamespacedKey key) {
@@ -1527,6 +1557,14 @@ public final class GameRoom {
     // ==================================================================================
 
     private record KillTarget(PlayerGameState state, LivingEntity entity) {}
+
+    public boolean isParticipantBody(Entity clicked) {
+        if (clicked instanceof Player player) {
+            return participants.containsKey(player.getUniqueId()) && killEntity(player) == player;
+        }
+        return clicked instanceof org.bukkit.entity.Mannequin
+                && participants.keySet().stream().anyMatch(id -> cameraManager.bodyEntity(id) == clicked);
+    }
 
     public boolean tryKill(Player impostor) {
         PlayerGameState killerState = eligibleKiller(impostor);
@@ -1566,7 +1604,7 @@ public final class GameRoom {
         PlayerGameState killer = participants.get(id);
         if (state.get() != GameState.PLAYING || killer == null || killer.isDead() || killer.isOffline()
                 || killer.role().faction() != Faction.IMPOSTOR || cameraManager.isWatching(id)
-                || ventManager.isVenting(id)) {
+                || ventManager.isVenting(id) || shapeshifters.locked(id)) {
             return null;
         }
         return killer;
@@ -1659,6 +1697,7 @@ public final class GameRoom {
         double victimEyeHeight;
         Player victim;
         Optional<Role> victimAbilities;
+        PlayerGameState protector;
         synchronized (victimState) {
             victim = victimState.player();
             if (eligibleKiller(killer) != killerState || participants.get(victimState.playerId()) != victimState
@@ -1675,11 +1714,29 @@ public final class GameRoom {
                     || !hasClearKillSight(killer.getEyeLocation(), deathLocation, victimEyeHeight)) {
                 return false;
             }
-            if (!killerState.consumeKillCooldown(System.currentTimeMillis(), activeSettings().killCooldown() * 1000L)) {
-                return false;
+            synchronized (guardians) {
+                long now = System.currentTimeMillis();
+                // 命中即消耗出刀者的个人冷却，破盾和击杀只走一次相同的扣除逻辑。
+                if (state.get() != GameState.PLAYING
+                        || !killerState.consumeKillCooldown(now, activeSettings().killCooldown() * 1000L)) {
+                    return false;
+                }
+                protector = guardians.absorb(victimState, now);
+                if (protector == null) {
+                    victimState.setDead(true);
+                    guardians.assign(victimState);
+                }
             }
-            victimState.setDead(true);
             victimAbilities = roleWithActiveAbilities(victimState);
+        }
+        if (protector != null) {
+            killPreview.clear(killer);
+            var sound = config.guardianShieldBreakSound();
+            shieldBroken(killerState, deathLocation, sound, messages.chat("guardian.blocked",
+                    "seconds", activeSettings().killCooldown()));
+            shieldBroken(victimState, deathLocation, sound, messages.chat("guardian.protected"));
+            shieldBroken(protector, deathLocation, sound, messages.chat("guardian.saved", "player", victim.getName()));
+            return false;
         }
         double killerEyeHeight = killer.getEyeHeight();
         boolean lightsOut = sabotage.lightsDown();
@@ -1764,6 +1821,7 @@ public final class GameRoom {
                     if (finalKill == null) {
                         playKillSound(victim);
                         sendDeathNotice(victim, killerName);
+                        guardians.remind(victim, victimState);
                     }
                 });
             });
@@ -1832,6 +1890,29 @@ public final class GameRoom {
                 });
             }
         }
+    }
+
+    private void shieldBroken(PlayerGameState participant, Location feet,
+                              net.kyori.adventure.sound.Sound sound, Component message) {
+        Player viewer = participant.player();
+        if (viewer == null) return;
+        scheduler.runAtEntity(viewer, () -> {
+            if (participant.player() != viewer || participants.get(participant.playerId()) != participant) return;
+            viewer.sendMessage(message);
+            if (sound.volume() > 0) {
+                viewer.playSound(sound, net.kyori.adventure.sound.Sound.Emitter.self());
+            }
+            // 监控或俯视期间也以留在原地的身体为中心，音效只发给当事人。
+            if (viewer.getWorld() == feet.getWorld()) {
+                Location center = feet.clone().add(0, 1.05D, 0);
+                viewer.spawnParticle(Particle.DUST, center, 22, 0.42D, 0.52D, 0.42D, 0, SHIELD_DUST, true);
+                viewer.spawnParticle(Particle.BLOCK, center, 38, 0.34D, 0.46D, 0.34D, 0.18D,
+                        Material.LIGHT_BLUE_STAINED_GLASS.createBlockData(), true);
+            }
+            if (taskManager != null && taskManager.isStarted() && state.get() == GameState.PLAYING) {
+                taskManager.refreshScoreboard(participant);
+            }
+        });
     }
 
     private static void playKillSound(Player player) {
@@ -2083,6 +2164,7 @@ public final class GameRoom {
     }
 
     private void finishEnd() {
+        shapeshifters.clear();
         sabotage.clear();
         cancelStartTask();
         cancelHostVote();
@@ -2123,6 +2205,7 @@ public final class GameRoom {
             Component reveal = roleReveal(states);
             onlineAtEnd.values().forEach(player -> send(player, reveal));
         }
+        guardians.clear();
         removedParticipants.clear();
         participants.clear();
         recordMatchFinish(states);
@@ -2192,7 +2275,9 @@ public final class GameRoom {
                         .thenComparing(PlayerGameState::playerId))
                 .forEach(player -> result.append(Component.newline()).append(
                         messages.component("game.roles-revealed-line", "player", participantName(player))
-                                .replaceText(text -> text.matchLiteral("{role}").replacement(player.role().displayName()))));
+                                .replaceText(text -> text.matchLiteral("{role}").replacement(player.role().displayName())))
+                        .append(guardians.isAngel(player) ? Component.text(" → ")
+                                .append(roles.get(GuardianAngelRole.ID).displayName()) : Component.empty()));
         return result.build();
     }
 
@@ -2279,6 +2364,8 @@ public final class GameRoom {
                     saveInventory ? player.getInventory().getHeldItemSlot() : -1, cameraOrigin);
             quitGraceTasks.put(playerId, grace);
         }
+        guardians.disconnect(gameState);
+        shapeshifters.disconnect(gameState);
         ghostGuard.onQuit(playerId);
         nameplates.forgetPlayer(player);
         tabColors.forget(player);
@@ -2392,7 +2479,7 @@ public final class GameRoom {
             return false;
         }
         Role role = roles.get(roleId);
-        if (role == null) {
+        if (role == null || role.assignedOnDeath()) {
             return false;
         }
         if (participant.role() != null && participant.role().id().equalsIgnoreCase(role.id())) {
@@ -2415,6 +2502,7 @@ public final class GameRoom {
         }
         GameState current = this.state.get();
         // 先退出管道，避免换成普通人后还留在管道/隐身状态。
+        shapeshifters.disconnect(participant);
         ventManager.onQuit(player);
         Faction previousFaction;
         synchronized (participant) {
@@ -2466,6 +2554,8 @@ public final class GameRoom {
             return false;
         }
         removedParticipants.put(playerId, gameState);
+        guardians.disconnect(gameState);
+        shapeshifters.disconnect(gameState);
         ghostGuard.onQuit(playerId);
         nameplates.forgetPlayer(player);
         tabColors.forget(player);
@@ -2647,6 +2737,7 @@ public final class GameRoom {
         cameraManager.onReconnect(player);
         sabotage.onPlayerReconnect(player);
         send(player, messages.chat("chat.reconnected"));
+        guardians.remind(player, gameState);
     }
 
     // ==================================================================================

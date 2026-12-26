@@ -153,7 +153,7 @@ public final class VentManager {
         PlayerGameState state = room.participant(playerId);
         if (room.state() != GameState.PLAYING || state == null
                 || state.isDead() || state.isOffline() || state.role().faction() != Faction.IMPOSTOR
-                || room.cameraManager().isWatching(playerId)) {
+                || room.cameraManager().isWatching(playerId) || room.shapeshifters().locked(playerId)) {
             player.sendActionBar(messages.chat("vent.not-allowed"));
             return;
         }

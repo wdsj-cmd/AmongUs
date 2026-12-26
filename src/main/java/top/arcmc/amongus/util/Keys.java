@@ -15,6 +15,7 @@ public final class Keys {
 
     public static NamespacedKey MEETING_BUTTON;
     public static NamespacedKey KILL_BONE;
+    public static NamespacedKey SHAPESHIFT;
     public static NamespacedKey SABOTAGE_MENU;
     public static NamespacedKey TASK_ITEM;
     public static NamespacedKey VENT_PREV;
@@ -33,9 +34,15 @@ public final class Keys {
                 && item.getItemMeta().getPersistentDataContainer().has(KILL_BONE, PersistentDataType.BYTE);
     }
 
+    public static boolean isShiftItem(ItemStack item) {
+        return item != null && item.hasItemMeta()
+                && item.getItemMeta().getPersistentDataContainer().has(SHAPESHIFT, PersistentDataType.BYTE);
+    }
+
     public static void init(Plugin plugin) {
         MEETING_BUTTON = new NamespacedKey(plugin, "meeting_button");
         KILL_BONE = new NamespacedKey(plugin, "kill_bone");
+        SHAPESHIFT = new NamespacedKey(plugin, "shapeshift");
         SABOTAGE_MENU = new NamespacedKey(plugin, "sabotage_menu");
         TASK_ITEM = new NamespacedKey(plugin, "task_item");
         VENT_PREV = new NamespacedKey(plugin, "vent_prev");

@@ -4,6 +4,8 @@ import com.github.retrooper.packetevents.event.PacketListener;
 import com.github.retrooper.packetevents.event.PacketReceiveEvent;
 import com.github.retrooper.packetevents.event.PacketSendEvent;
 import com.github.retrooper.packetevents.protocol.packettype.PacketType;
+import com.github.retrooper.packetevents.protocol.entity.type.EntityTypes;
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerSpawnEntity;
 import com.github.retrooper.packetevents.protocol.component.ComponentTypes;
 import com.github.retrooper.packetevents.protocol.item.ItemStack;
 import com.github.retrooper.packetevents.protocol.item.type.ItemTypes;
@@ -81,6 +83,10 @@ public final class AmongusPacketListener implements PacketListener {
         }
         if (event.getPacketType() == PacketType.Play.Server.PLAYER_INFO_UPDATE) {
             preserveTabColors(event);
+            return;
+        }
+        if (event.getPacketType() == PacketType.Play.Server.SPAWN_ENTITY) {
+            applyShift(event);
             return;
         }
         if (event.getPacketType() == PacketType.Play.Server.ENTITY_EQUIPMENT) {
@@ -170,7 +176,18 @@ public final class AmongusPacketListener implements PacketListener {
         }
     }
 
-    private static void hidePrivateHandItems(PacketSendEvent event) {
+    private void applyShift(PacketSendEvent event) {
+        User viewer = event.getUser();
+        if (viewer == null || viewer.getUUID() == null) return;
+        GameRoom room = games.gameOf(viewer.getUUID());
+        if (room == null || !room.shapeshifters().hasShifts()) return;
+        var spawn = new WrapperPlayServerSpawnEntity(event);
+        if (!EntityTypes.PLAYER.equals(spawn.getEntityType())) return;
+        ShiftAppearance skin = room.shapeshifters().appearanceForEntity(spawn.getEntityId());
+        if (skin != null && skin.apply(viewer, spawn)) event.markForReEncode(true);
+    }
+
+    private void hidePrivateHandItems(PacketSendEvent event) {
         User user = event.getUser();
         if (user == null) {
             return;
@@ -178,6 +195,21 @@ public final class AmongusPacketListener implements PacketListener {
         var wrapper = new WrapperPlayServerEntityEquipment(event);
         List<Equipment> original = wrapper.getEquipment();
         List<Equipment> masked = maskPrivateHandItems(user.getEntityId(), wrapper.getEntityId(), original);
+        if (user.getEntityId() != wrapper.getEntityId() && user.getUUID() != null) {
+            GameRoom room = games.gameOf(user.getUUID());
+            ShiftAppearance skin = room == null ? null : room.shapeshifters().appearanceForEntity(wrapper.getEntityId());
+            if (skin != null) {
+                masked = new ArrayList<>(masked);
+                for (int i = 0; i < masked.size(); i++) {
+                    Equipment piece = masked.get(i);
+                    if (piece.getSlot() == EquipmentSlot.HELMET) masked.set(i, skin.helmetPacket());
+                    if ((piece.getSlot() == EquipmentSlot.MAIN_HAND || piece.getSlot() == EquipmentSlot.OFF_HAND)
+                            && piece.getItem().getType().getName().getKey().endsWith("_dye")) {
+                        masked.set(i, new Equipment(piece.getSlot(), ItemStack.EMPTY));
+                    }
+                }
+            }
+        }
         if (masked != original) {
             wrapper.setEquipment(masked);
             event.markForReEncode(true);
@@ -203,6 +235,8 @@ public final class AmongusPacketListener implements PacketListener {
                 key = Keys.SABOTAGE_MENU.toString();
             } else if (item.getType().equals(ItemTypes.BONE)) {
                 key = Keys.KILL_BONE.toString();
+            } else if (item.getType().equals(ItemTypes.ECHO_SHARD)) {
+                key = Keys.SHAPESHIFT.toString();
             } else {
                 continue;
             }
@@ -314,9 +348,14 @@ public final class AmongusPacketListener implements PacketListener {
 
         scheduler.runAtEntity(player, () -> {
             if (!player.isOnline() || games.gameOf(playerId) != playerRoom || playerRoom.state() != GameState.PLAYING
-                    || cameras.isWatching(playerId) || playerRoom.tryReportTargetedCorpse(player) || corpse != null) {
+                    || cameras.isWatching(playerId)) {
                 return;
             }
+            if (Keys.isShiftItem(player.getInventory().getItemInMainHand())) {
+                playerRoom.shapeshifters().use(player);
+                return;
+            }
+            if (playerRoom.tryReportTargetedCorpse(player) || corpse != null) return;
             if (ventClick != null) {
                 if (ventClick.ownerId().equals(playerId) && ventClick.room() == playerRoom
                         && ventClicks.byEntityId(entityId) == ventClick) {

@@ -17,4 +17,4 @@
 | 查看验证范围和历史验收 | [测试与验收记录](testing.md) |
 | 处理皮肤、聊天、控制台或重载问题 | [排错与限制](troubleshooting.md) |
 
-完整配置以[默认config.yml](../../src/main/resources/config.yml)和[默认地图](../../src/main/resources/maps/example.yml)中的注释为准。版本变动见[更新记录](../../CHANGELOG.md)和[最近更新说明](../updates/2026-12-09.md)。
+完整配置以[默认config.yml](../../src/main/resources/config.yml)和[默认地图](../../src/main/resources/maps/example.yml)中的注释为准。版本变动见[更新记录](../../CHANGELOG.md)和[最近更新说明](../releases/v1.0.4.md)。

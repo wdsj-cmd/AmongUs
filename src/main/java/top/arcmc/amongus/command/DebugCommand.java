@@ -380,7 +380,8 @@ public final class DebugCommand {
             return;
         }
         String roleId = args[2].toLowerCase(Locale.ROOT);
-        if (plugin.roleRegistry().get(roleId) == null) {
+        Role role = plugin.roleRegistry().get(roleId);
+        if (role == null || role.assignedOnDeath()) {
             sender.sendMessage(messages.chat("debug.role-usage"));
             return;
         }
@@ -850,7 +851,8 @@ public final class DebugCommand {
             return prefix(names, args[1]);
         }
         if (sub.equals("role") && args.length == 3) {
-            return prefix(plugin.roleRegistry().roles().stream().map(Role::id).toList(), args[2]);
+            return prefix(plugin.roleRegistry().roles().stream().filter(role -> !role.assignedOnDeath())
+                    .map(Role::id).toList(), args[2]);
         }
         return List.of();
     }

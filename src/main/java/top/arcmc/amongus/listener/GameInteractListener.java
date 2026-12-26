@@ -14,6 +14,7 @@ import org.bukkit.event.player.PlayerAnimationType;
 import org.bukkit.event.player.PlayerInteractAtEntityEvent;
 import org.bukkit.event.player.PlayerInteractEntityEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
+import org.bukkit.event.player.PlayerInputEvent;
 import org.bukkit.event.player.PlayerMoveEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.event.player.PlayerTeleportEvent;
@@ -46,6 +47,14 @@ public final class GameInteractListener implements Listener {
         this.games = games;
     }
 
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onInput(PlayerInputEvent event) {
+        Player player = event.getPlayer();
+        if (player.getGameMode() != org.bukkit.GameMode.SPECTATOR) return;
+        GameRoom room = games.gameOf(player.getUniqueId());
+        if (room != null) room.guardians().input(player, event.getInput().isSneak());
+    }
+
     @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = false)
     public void onInteract(PlayerInteractEvent event) {
         if (!event.getAction().isRightClick() || event.getAction() == Action.PHYSICAL) {
@@ -57,6 +66,11 @@ public final class GameInteractListener implements Listener {
             return;
         }
         ItemStack item = itemInHands(player, event.getHand());
+        if (Keys.isShiftItem(item)) {
+            event.setCancelled(true);
+            if (event.getHand() == EquipmentSlot.HAND) room.shapeshifters().use(player);
+            return;
+        }
         if (item != null && item.hasItemMeta()
                 && item.getItemMeta().getPersistentDataContainer().has(Keys.MAP_VIEW, PersistentDataType.BYTE)) {
             event.setCancelled(true);
@@ -124,8 +138,21 @@ public final class GameInteractListener implements Listener {
     public void onInteractEntity(PlayerInteractEntityEvent event) {
         Player player = event.getPlayer();
         GameRoom room = games.gameOf(player.getUniqueId());
-        if (room != null && room.tryReportTargetedCorpse(player)) {
+        if (room == null) return;
+        if (event.getHand() == EquipmentSlot.HAND && Keys.isShiftItem(itemInHands(player, event.getHand()))) {
             event.setCancelled(true);
+            room.shapeshifters().use(player);
+            return;
+        }
+        if (room.tryReportTargetedCorpse(player)) {
+            event.setCancelled(true);
+            return;
+        }
+        // 直接右键玩家或监控假体时可能只有实体交互事件。仍由 tryKill 复查距离、视线和冷却。
+        if (event.getRightClicked() != player && Keys.isKillBone(itemInHands(player, event.getHand()))
+                && room.isParticipantBody(event.getRightClicked())) {
+            event.setCancelled(true);
+            triggerKill(player, room);
         }
     }
 
@@ -141,6 +168,13 @@ public final class GameInteractListener implements Listener {
         }
         Player player = event.getPlayer();
         GameRoom room = games.gameOf(player.getUniqueId());
+        if (room != null && room.shapeshifters().locked(player.getUniqueId())) {
+            var from = event.getFrom();
+            var to = event.getTo();
+            event.setTo(new org.bukkit.Location(from.getWorld(), from.getX(), from.getY(), from.getZ(),
+                    to.getYaw(), to.getPitch()));
+            return;
+        }
         if (room != null && (room.keepInsideMap(player, event.getTo())
                 || room.sabotage().onMove(player, event.getFrom(), event.getTo(), false))) {
             event.setCancelled(true);
@@ -199,6 +233,7 @@ public final class GameInteractListener implements Listener {
         if (room != null) {
             long chunkKey = event.getChunk().getChunkKey();
             room.sabotage().onChunkUnsent(player, chunkKey);
+            room.shapeshifters().onChunkUnsent(player, event.getWorld(), chunkKey);
             room.ventManager().onViewerChunk(player, event.getWorld(), chunkKey, false);
             room.cameraManager().onChunk(player, event.getWorld(), chunkKey, false);
         }
@@ -286,10 +321,11 @@ public final class GameInteractListener implements Listener {
 
     private void triggerKill(Player player, GameRoom room) {
         long now = System.currentTimeMillis();
-        Long previous = lastKillTrigger.put(player.getUniqueId(), now);
+        Long previous = lastKillTrigger.get(player.getUniqueId());
         if (previous != null && now - previous < 120L) {
             return;
         }
+        lastKillTrigger.put(player.getUniqueId(), now);
         room.tryKill(player);
     }
 

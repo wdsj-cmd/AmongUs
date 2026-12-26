@@ -20,8 +20,10 @@ public final class RoleRegistry {
 
     public RoleRegistry() {
         register(new ImpostorRole());
+        register(new ShapeshifterRole());
         register(new CrewmateRole());
         register(new LoudmouthRole());
+        register(new GuardianAngelRole());
     }
 
     public void register(Role role) {
@@ -52,7 +54,7 @@ public final class RoleRegistry {
         Role base = baseRole(faction);
         List<Role> assigned = new ArrayList<>();
         for (Role role : roles.values()) {
-            if (role == base || role.faction() != faction) {
+            if (role == base || role.faction() != faction || role.assignedOnDeath()) {
                 continue;
             }
             var allocation = settings.roleAllocation(role.id());

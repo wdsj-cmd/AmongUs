@@ -24,6 +24,7 @@ import top.arcmc.amongus.packet.PacketBossBar;
 import top.arcmc.amongus.packet.PacketSidebar;
 import top.arcmc.amongus.packet.VirtualEntityManager;
 import top.arcmc.amongus.role.Faction;
+import top.arcmc.amongus.role.GuardianAngelRole;
 import top.arcmc.amongus.scheduler.SchedulerAdapter;
 import top.arcmc.amongus.scheduler.TaskHandle;
 import top.arcmc.amongus.gui.GuiHolder;
@@ -67,7 +68,7 @@ public final class TaskManager {
     private Map<UUID, TaskPointConfig> publicVisualPoints = Map.of();
     private final Map<UUID, Hold> holds = new ConcurrentHashMap<>();
     private final Map<UUID, DeadProgress> deadProgress = new ConcurrentHashMap<>();
-    private record KillClock(long readyAt, long seconds) {}
+    private record KillClock(long readyAt, long seconds, long shiftCooldown) {}
     private final Map<UUID, KillClock> killClocks = new ConcurrentHashMap<>();
     // 死者手动做 GUI 任务时临时切冒险，关闭界面/完成任务后恢复旁观。
     private final Set<UUID> deadManualGui = ConcurrentHashMap.newKeySet();
@@ -1002,13 +1003,21 @@ public final class TaskManager {
         int score = 100;
 
         Component roleLine = state.role().displayName();
+        if (room.guardians().isAngel(state)) {
+            roleLine = plugin.roleRegistry().get(GuardianAngelRole.ID).displayName();
+        }
         if (state.isDead()) {
             roleLine = roleLine.append(Component.text(" · 死者", NamedTextColor.DARK_GRAY));
         }
         lines.add(line("role", roleLine, score--));
+        for (Component guardianLine : room.guardians().sidebar(state)) {
+            lines.add(line("guardian-" + score, guardianLine, score--));
+        }
 
         boolean impostor = state.role().faction() == Faction.IMPOSTOR;
         if (impostor && !state.isDead() && room.state() == GameState.PLAYING) {
+            Component shift = room.shapeshifters().sidebar(state);
+            if (shift != null) lines.add(line("shift", shift, score--));
             long seconds = state.killCooldownSeconds(System.currentTimeMillis());
             lines.add(line("kill-cooldown", messages.component(seconds > 0 ? "kill.sidebar-cooldown" : "kill.sidebar-ready",
                     "seconds", seconds), score--));
@@ -1512,6 +1521,14 @@ public final class TaskManager {
         boolean deadTasks = room.activeSettings().deadTasks();
         for (PlayerGameState state : room.participantStates()) {
             UUID playerId = state.playerId();
+            if (room.guardians().needsRefresh(state, System.currentTimeMillis())) {
+                Player angel = state.player();
+                if (angel != null) scheduler.runAtEntity(angel, () -> {
+                    if (started && room.participant(playerId) == state && state.player() == angel) {
+                        refreshScoreboard(state);
+                    }
+                });
+            }
             if (state.role().faction() == Faction.IMPOSTOR) {
                 Player impostor = state.player();
                 if (impostor != null) {
@@ -1641,7 +1658,8 @@ public final class TaskManager {
             return;
         }
         long now = System.currentTimeMillis();
-        KillClock current = new KillClock(state.killReadyAt(), state.killCooldownSeconds(now));
+        KillClock current = new KillClock(state.killReadyAt(), state.killCooldownSeconds(now),
+                room.shapeshifters().cooldownSeconds(state, now));
         if (state.markKillReadyNotice(now)) {
             player.sendMessage(messages.chat("kill.ready"));
         }

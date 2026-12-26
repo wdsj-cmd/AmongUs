@@ -101,9 +101,11 @@ public final class MatchNameplates {
                     PlayerGameState state = room.participant(id);
                     if (player.isOnline() && state != null && !state.isOffline()) {
                         Location feet = player.getLocation();
+                        var disguise = room.shapeshifters().appearance(id);
                         frames.put(id, new Frame(player, state, feet,
                                 feet.clone().add(0, player.getHeight() + (state.markerColor() >= 0 ? 0.45D : 0.3D), 0),
-                                player.getName(), state.markerColor(),
+                                disguise == null ? player.getName() : disguise.name(),
+                                disguise == null ? state.markerColor() : disguise.color(),
                                 player.getTrackedBy().stream().map(Player::getUniqueId).collect(Collectors.toUnmodifiableSet())));
                     }
                 } finally {

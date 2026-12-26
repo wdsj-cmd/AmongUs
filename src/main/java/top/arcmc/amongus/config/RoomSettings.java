@@ -39,7 +39,10 @@ public final class RoomSettings {
     public static final boolean DEFAULT_TASK_VISUAL = true;
     public static final int MAX_ROLE_COUNT = 99;
     private static final RoleAllocation UNCONFIGURED_ROLE = new RoleAllocation(0, 100);
-    private static final Map<String, RoleAllocation> DEFAULT_ROLES = Map.of("loudmouth", new RoleAllocation(1, 50));
+    private static final Map<String, RoleAllocation> DEFAULT_ROLES = Map.of(
+            "loudmouth", new RoleAllocation(1, 50),
+            "shapeshifter", new RoleAllocation(1, 100),
+            "guardian-angel", new RoleAllocation(1, 100));
 
     public record RoleAllocation(int count, int probability) {
         public RoleAllocation {
@@ -48,6 +51,29 @@ public final class RoomSettings {
         }
     }
 
+    public record GuardianTiming(int cooldownSeconds, int shieldSeconds) {
+        public static final GuardianTiming DEFAULT = new GuardianTiming(35, 10);
+        public static final int MAX_SECONDS = 300;
+
+        public GuardianTiming {
+            cooldownSeconds = clamp(cooldownSeconds, 0, MAX_SECONDS);
+            shieldSeconds = clamp(shieldSeconds, 1, MAX_SECONDS);
+        }
+    }
+
+    public record ShiftTiming(int durationSeconds, int cooldownSeconds, int castSeconds) {
+        public static final ShiftTiming DEFAULT = new ShiftTiming(20, 30, 2);
+        public static final int MAX_SECONDS = 300;
+
+        public ShiftTiming {
+            durationSeconds = clamp(durationSeconds, 1, MAX_SECONDS);
+            cooldownSeconds = clamp(cooldownSeconds, 0, MAX_SECONDS);
+            castSeconds = clamp(castSeconds, 0, MAX_SECONDS);
+        }
+    }
+
+    private final ShiftTiming shiftTiming;
+    private final GuardianTiming guardianTiming;
     private final double moveSpeed;
     private final double killRange;
     private final int killCooldown;
@@ -80,13 +106,16 @@ public final class RoomSettings {
                         boolean taskVisual) {
         this(moveSpeed, killRange, killCooldown, meetingDuration, meetingStartupCooldown, impostorMax,
                 taskCommon, taskShort, taskLong, progressMode, deadTasks, deadTaskAuto, taskVisual,
-                DEFAULT_EMERGENCY_MEETING_LIMIT, DEFAULT_PUBLIC_VOTE_TARGETS, DEFAULT_ROLES);
+                DEFAULT_EMERGENCY_MEETING_LIMIT, DEFAULT_PUBLIC_VOTE_TARGETS, DEFAULT_ROLES, GuardianTiming.DEFAULT, ShiftTiming.DEFAULT);
     }
 
     private RoomSettings(double moveSpeed, double killRange, int killCooldown, int meetingDuration,
                          int meetingStartupCooldown, int impostorMax, int taskCommon, int taskShort, int taskLong,
                          ProgressMode progressMode, boolean deadTasks, boolean deadTaskAuto, boolean taskVisual,
-                         int emergencyMeetingLimit, boolean publicVoteTargets, Map<String, RoleAllocation> roleAllocations) {
+                         int emergencyMeetingLimit, boolean publicVoteTargets, Map<String, RoleAllocation> roleAllocations,
+                         GuardianTiming guardianTiming, ShiftTiming shiftTiming) {
+        this.shiftTiming = shiftTiming;
+        this.guardianTiming = guardianTiming;
         this.moveSpeed = moveSpeed;
         this.killRange = killRange;
         this.killCooldown = killCooldown;
@@ -143,7 +172,14 @@ public final class RoomSettings {
                 section.getBoolean("task-visual", DEFAULT_TASK_VISUAL),
                 section.getInt("emergency-meeting-limit", DEFAULT_EMERGENCY_MEETING_LIMIT),
                 section.getBoolean("public-vote-targets", DEFAULT_PUBLIC_VOTE_TARGETS),
-                readRoleConfig(section.getConfigurationSection("roles"))
+                readRoleConfig(section.getConfigurationSection("roles")),
+                new GuardianTiming(
+                        section.getInt("roles.guardian-angel.cooldown-seconds", GuardianTiming.DEFAULT.cooldownSeconds()),
+                        section.getInt("roles.guardian-angel.shield-seconds", GuardianTiming.DEFAULT.shieldSeconds())),
+                new ShiftTiming(
+                        section.getInt("roles.shapeshifter.duration-seconds", ShiftTiming.DEFAULT.durationSeconds()),
+                        section.getInt("roles.shapeshifter.cooldown-seconds", ShiftTiming.DEFAULT.cooldownSeconds()),
+                        section.getInt("roles.shapeshifter.cast-seconds", ShiftTiming.DEFAULT.castSeconds()))
         ).sanitized();
     }
 
@@ -176,7 +212,9 @@ public final class RoomSettings {
                     readBoolean(object, "taskVisual", fallback.taskVisual),
                     readInt(object, "emergencyMeetingLimit", fallback.emergencyMeetingLimit),
                     readBoolean(object, "publicVoteTargets", fallback.publicVoteTargets),
-                    readRoleJson(object.get("roles"), fallback.roleAllocations)
+                    readRoleJson(object.get("roles"), fallback.roleAllocations),
+                    readGuardianTiming(object.get("roles"), fallback.guardianTiming),
+                    readShiftTiming(object.get("roles"), fallback.shiftTiming)
             ).sanitized();
         } catch (RuntimeException ignored) {
             return fallback;
@@ -202,7 +240,7 @@ public final class RoomSettings {
                 common, shortTasks, longTasks,
                 progressMode == null ? DEFAULT_PROGRESS_MODE : progressMode,
                 deadTasks, deadTaskAuto, taskVisual,
-                clamp(emergencyMeetingLimit, 0, MAX_EMERGENCY_MEETING_LIMIT), publicVoteTargets, roleAllocations);
+                clamp(emergencyMeetingLimit, 0, MAX_EMERGENCY_MEETING_LIMIT), publicVoteTargets, roleAllocations, guardianTiming, shiftTiming);
     }
 
     public int totalTasksPerPlayer() {
@@ -231,6 +269,14 @@ public final class RoomSettings {
             JsonObject role = new JsonObject();
             role.addProperty("count", allocation.count());
             role.addProperty("probability", allocation.probability());
+            if ("guardian-angel".equals(id)) {
+                role.addProperty("cooldownSeconds", guardianTiming.cooldownSeconds());
+                role.addProperty("shieldSeconds", guardianTiming.shieldSeconds());
+            } else if ("shapeshifter".equals(id)) {
+                role.addProperty("durationSeconds", shiftTiming.durationSeconds());
+                role.addProperty("cooldownSeconds", shiftTiming.cooldownSeconds());
+                role.addProperty("castSeconds", shiftTiming.castSeconds());
+            }
             roles.add(id, role);
         });
         object.add("roles", roles);
@@ -301,6 +347,26 @@ public final class RoomSettings {
         return deadTaskAuto;
     }
 
+    public ShiftTiming shiftTiming() {
+        return shiftTiming;
+    }
+
+    public RoomSettings withShiftTiming(ShiftTiming timing) {
+        return new RoomSettings(moveSpeed, killRange, killCooldown, meetingDuration, meetingStartupCooldown,
+                impostorMax, taskCommon, taskShort, taskLong, progressMode, deadTasks, deadTaskAuto, taskVisual,
+                emergencyMeetingLimit, publicVoteTargets, roleAllocations, guardianTiming, timing);
+    }
+
+    public GuardianTiming guardianTiming() {
+        return guardianTiming;
+    }
+
+    public RoomSettings withGuardianTiming(GuardianTiming timing) {
+        return new RoomSettings(moveSpeed, killRange, killCooldown, meetingDuration, meetingStartupCooldown,
+                impostorMax, taskCommon, taskShort, taskLong, progressMode, deadTasks, deadTaskAuto, taskVisual,
+                emergencyMeetingLimit, publicVoteTargets, roleAllocations, timing, shiftTiming);
+    }
+
     public RoleAllocation roleAllocation(String id) {
         return roleAllocations.getOrDefault(id, UNCONFIGURED_ROLE);
     }
@@ -310,74 +376,74 @@ public final class RoomSettings {
         updated.put(id, allocation);
         return new RoomSettings(moveSpeed, killRange, killCooldown, meetingDuration, meetingStartupCooldown,
                 impostorMax, taskCommon, taskShort, taskLong, progressMode, deadTasks, deadTaskAuto, taskVisual,
-                emergencyMeetingLimit, publicVoteTargets, updated);
+                emergencyMeetingLimit, publicVoteTargets, updated, guardianTiming, shiftTiming);
     }
 
     public RoomSettings withMoveSpeed(double value) {
         return new RoomSettings(value, killRange, killCooldown, meetingDuration, meetingStartupCooldown,
-                impostorMax, taskCommon, taskShort, taskLong, progressMode, deadTasks, deadTaskAuto, taskVisual, emergencyMeetingLimit, publicVoteTargets, roleAllocations).sanitized();
+                impostorMax, taskCommon, taskShort, taskLong, progressMode, deadTasks, deadTaskAuto, taskVisual, emergencyMeetingLimit, publicVoteTargets, roleAllocations, guardianTiming, shiftTiming).sanitized();
     }
 
     public RoomSettings withKillRange(double value) {
         return new RoomSettings(moveSpeed, value, killCooldown, meetingDuration, meetingStartupCooldown,
-                impostorMax, taskCommon, taskShort, taskLong, progressMode, deadTasks, deadTaskAuto, taskVisual, emergencyMeetingLimit, publicVoteTargets, roleAllocations).sanitized();
+                impostorMax, taskCommon, taskShort, taskLong, progressMode, deadTasks, deadTaskAuto, taskVisual, emergencyMeetingLimit, publicVoteTargets, roleAllocations, guardianTiming, shiftTiming).sanitized();
     }
 
     public RoomSettings withKillCooldown(int value) {
         return new RoomSettings(moveSpeed, killRange, value, meetingDuration, meetingStartupCooldown,
-                impostorMax, taskCommon, taskShort, taskLong, progressMode, deadTasks, deadTaskAuto, taskVisual, emergencyMeetingLimit, publicVoteTargets, roleAllocations).sanitized();
+                impostorMax, taskCommon, taskShort, taskLong, progressMode, deadTasks, deadTaskAuto, taskVisual, emergencyMeetingLimit, publicVoteTargets, roleAllocations, guardianTiming, shiftTiming).sanitized();
     }
 
     public RoomSettings withMeetingDuration(int value) {
         return new RoomSettings(moveSpeed, killRange, killCooldown, value, meetingStartupCooldown,
-                impostorMax, taskCommon, taskShort, taskLong, progressMode, deadTasks, deadTaskAuto, taskVisual, emergencyMeetingLimit, publicVoteTargets, roleAllocations).sanitized();
+                impostorMax, taskCommon, taskShort, taskLong, progressMode, deadTasks, deadTaskAuto, taskVisual, emergencyMeetingLimit, publicVoteTargets, roleAllocations, guardianTiming, shiftTiming).sanitized();
     }
 
     public RoomSettings withMeetingStartupCooldown(int value) {
         return new RoomSettings(moveSpeed, killRange, killCooldown, meetingDuration, value,
-                impostorMax, taskCommon, taskShort, taskLong, progressMode, deadTasks, deadTaskAuto, taskVisual, emergencyMeetingLimit, publicVoteTargets, roleAllocations).sanitized();
+                impostorMax, taskCommon, taskShort, taskLong, progressMode, deadTasks, deadTaskAuto, taskVisual, emergencyMeetingLimit, publicVoteTargets, roleAllocations, guardianTiming, shiftTiming).sanitized();
     }
 
     public RoomSettings withEmergencyMeetingLimit(int value) {
         return new RoomSettings(moveSpeed, killRange, killCooldown, meetingDuration, meetingStartupCooldown,
                 impostorMax, taskCommon, taskShort, taskLong, progressMode, deadTasks, deadTaskAuto, taskVisual,
-                value, publicVoteTargets, roleAllocations).sanitized();
+                value, publicVoteTargets, roleAllocations, guardianTiming, shiftTiming).sanitized();
     }
 
     public RoomSettings withPublicVoteTargets(boolean value) {
         return new RoomSettings(moveSpeed, killRange, killCooldown, meetingDuration, meetingStartupCooldown,
                 impostorMax, taskCommon, taskShort, taskLong, progressMode, deadTasks, deadTaskAuto, taskVisual,
-                emergencyMeetingLimit, value, roleAllocations).sanitized();
+                emergencyMeetingLimit, value, roleAllocations, guardianTiming, shiftTiming).sanitized();
     }
 
     public RoomSettings withImpostorMax(int value) {
         return new RoomSettings(moveSpeed, killRange, killCooldown, meetingDuration, meetingStartupCooldown,
-                value, taskCommon, taskShort, taskLong, progressMode, deadTasks, deadTaskAuto, taskVisual, emergencyMeetingLimit, publicVoteTargets, roleAllocations).sanitized();
+                value, taskCommon, taskShort, taskLong, progressMode, deadTasks, deadTaskAuto, taskVisual, emergencyMeetingLimit, publicVoteTargets, roleAllocations, guardianTiming, shiftTiming).sanitized();
     }
 
     public RoomSettings withTasks(int common, int shortTasks, int longTasks) {
         return new RoomSettings(moveSpeed, killRange, killCooldown, meetingDuration, meetingStartupCooldown,
-                impostorMax, common, shortTasks, longTasks, progressMode, deadTasks, deadTaskAuto, taskVisual, emergencyMeetingLimit, publicVoteTargets, roleAllocations).sanitized();
+                impostorMax, common, shortTasks, longTasks, progressMode, deadTasks, deadTaskAuto, taskVisual, emergencyMeetingLimit, publicVoteTargets, roleAllocations, guardianTiming, shiftTiming).sanitized();
     }
 
     public RoomSettings withProgressMode(ProgressMode value) {
         return new RoomSettings(moveSpeed, killRange, killCooldown, meetingDuration, meetingStartupCooldown,
-                impostorMax, taskCommon, taskShort, taskLong, value, deadTasks, deadTaskAuto, taskVisual, emergencyMeetingLimit, publicVoteTargets, roleAllocations).sanitized();
+                impostorMax, taskCommon, taskShort, taskLong, value, deadTasks, deadTaskAuto, taskVisual, emergencyMeetingLimit, publicVoteTargets, roleAllocations, guardianTiming, shiftTiming).sanitized();
     }
 
     public RoomSettings withDeadTasks(boolean value) {
         return new RoomSettings(moveSpeed, killRange, killCooldown, meetingDuration, meetingStartupCooldown,
-                impostorMax, taskCommon, taskShort, taskLong, progressMode, value, deadTaskAuto, taskVisual, emergencyMeetingLimit, publicVoteTargets, roleAllocations).sanitized();
+                impostorMax, taskCommon, taskShort, taskLong, progressMode, value, deadTaskAuto, taskVisual, emergencyMeetingLimit, publicVoteTargets, roleAllocations, guardianTiming, shiftTiming).sanitized();
     }
 
     public RoomSettings withTaskVisual(boolean value) {
         return new RoomSettings(moveSpeed, killRange, killCooldown, meetingDuration, meetingStartupCooldown,
-                impostorMax, taskCommon, taskShort, taskLong, progressMode, deadTasks, deadTaskAuto, value, emergencyMeetingLimit, publicVoteTargets, roleAllocations).sanitized();
+                impostorMax, taskCommon, taskShort, taskLong, progressMode, deadTasks, deadTaskAuto, value, emergencyMeetingLimit, publicVoteTargets, roleAllocations, guardianTiming, shiftTiming).sanitized();
     }
 
     public RoomSettings withDeadTaskAuto(boolean value) {
         return new RoomSettings(moveSpeed, killRange, killCooldown, meetingDuration, meetingStartupCooldown,
-                impostorMax, taskCommon, taskShort, taskLong, progressMode, deadTasks, value, taskVisual, emergencyMeetingLimit, publicVoteTargets, roleAllocations).sanitized();
+                impostorMax, taskCommon, taskShort, taskLong, progressMode, deadTasks, value, taskVisual, emergencyMeetingLimit, publicVoteTargets, roleAllocations, guardianTiming, shiftTiming).sanitized();
     }
 
     private static Map<String, RoleAllocation> readRoleConfig(ConfigurationSection section) {
@@ -394,6 +460,25 @@ public final class RoomSettings {
             }
         }
         return result;
+    }
+
+    private static ShiftTiming readShiftTiming(JsonElement roles, ShiftTiming fallback) {
+        if (roles == null || !roles.isJsonObject()) return fallback;
+        JsonElement value = roles.getAsJsonObject().get("shapeshifter");
+        if (value == null || !value.isJsonObject()) return fallback;
+        JsonObject role = value.getAsJsonObject();
+        return new ShiftTiming(readInt(role, "durationSeconds", fallback.durationSeconds()),
+                readInt(role, "cooldownSeconds", fallback.cooldownSeconds()),
+                readInt(role, "castSeconds", fallback.castSeconds()));
+    }
+
+    private static GuardianTiming readGuardianTiming(JsonElement roles, GuardianTiming fallback) {
+        if (roles == null || !roles.isJsonObject()) return fallback;
+        JsonElement value = roles.getAsJsonObject().get("guardian-angel");
+        if (value == null || !value.isJsonObject()) return fallback;
+        JsonObject role = value.getAsJsonObject();
+        return new GuardianTiming(readInt(role, "cooldownSeconds", fallback.cooldownSeconds()),
+                readInt(role, "shieldSeconds", fallback.shieldSeconds()));
     }
 
     private static Map<String, RoleAllocation> readRoleJson(JsonElement value, Map<String, RoleAllocation> fallback) {

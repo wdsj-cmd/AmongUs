@@ -253,7 +253,7 @@ public final class CameraManager {
         PlayerGameState state = room.participant(id);
         boolean vent = room.ventManager().isVenting(id);
         boolean meeting = room.state() == GameState.MEETING && room.meetingManager().isActive();
-        if (config.mapPoints().isEmpty() || room.state() != GameState.PLAYING && !meeting || state == null
+        if (room.shapeshifters().locked(id) || config.mapPoints().isEmpty() || room.state() != GameState.PLAYING && !meeting || state == null
                 || state.isDead() || state.isOffline() || player.getWorld() != room.map().world()
                 || freeze.isFrozen(id) && !vent && !meeting || freeze.isTeleporting(id)) return;
         synchronized (state) {
@@ -313,7 +313,8 @@ public final class CameraManager {
         PlayerGameState participant = room.participant(id);
         World world = room.map().world();
         if (!config.enabled() || world == null || player.getWorld() != world || participant == null
-                || room.state() != GameState.PLAYING || freeze.isFrozen(id) || room.ventManager().isVenting(id)) {
+                || room.state() != GameState.PLAYING || freeze.isFrozen(id) || room.ventManager().isVenting(id)
+                || room.shapeshifters().locked(id)) {
             return;
         }
         if (player.getEyeLocation().distanceSquared(config.console().toLocation(world)) > 16.0D) {
@@ -382,7 +383,7 @@ public final class CameraManager {
             moveTo(player, session, 0);
     }
 
-    private Location groundedBodyLocation(Location origin) {
+    public Location groundedBodyLocation(Location origin) {
         World world = origin.getWorld();
         double highest = Double.NEGATIVE_INFINITY;
         double minX = origin.getX() - 0.3D, maxX = origin.getX() + 0.3D;
@@ -414,13 +415,31 @@ public final class CameraManager {
 
     private VirtualEntity createBodyLabel(Player player, Location origin) {
         PlayerGameState state = room.participant(player.getUniqueId());
-        Component name = Component.text(player.getName());
-        if (state != null && state.markerColor() >= 0) name = name.append(Component.newline()).append(PlayerColors.label(state.markerColor()));
-        return entities.create(EntityTypes.TEXT_DISPLAY, origin.clone().add(0, 2.25D, 0), List.of(
+        var skin = room.shapeshifters().appearance(player.getUniqueId());
+        return entities.create(EntityTypes.TEXT_DISPLAY, origin.clone().add(0, 2.25D, 0),
+                bodyLabelData(skin == null ? player.getName() : skin.name(),
+                        skin != null ? skin.color() : state == null ? -1 : state.markerColor()));
+    }
+
+    private static List<EntityData<?>> bodyLabelData(String playerName, int color) {
+        Component name = Component.text(playerName);
+        if (color >= 0) name = name.append(Component.newline()).append(PlayerColors.label(color));
+        return List.of(
                 new EntityData<>(15, EntityDataTypes.BYTE, (byte) 3),
                 new EntityData<>(23, EntityDataTypes.ADV_COMPONENT, name),
                 new EntityData<>(25, EntityDataTypes.INT, 0),
-                new EntityData<>(27, EntityDataTypes.BYTE, (byte) 1)));
+                new EntityData<>(27, EntityDataTypes.BYTE, (byte) 1));
+    }
+
+    public void restoreBodyAppearance(Player owner, PlayerGameState state) {
+        Session session = sessions.get(state.playerId());
+        if (session == null || session.body == null || session.bodyRemoved.get()) return;
+        scheduler.runAtEntity(session.body, () -> {
+            if (session.bodyRemoved.get() || sessions.get(state.playerId()) != session) return;
+            session.body.setProfile(ResolvableProfile.resolvableProfile(owner.getPlayerProfile()));
+            session.body.getEquipment().setHelmet(GameRoom.colorHelmet(state.markerColor()));
+            if (session.label != null) session.label.updateMetadata(bodyLabelData(owner.getName(), state.markerColor()));
+        });
     }
 
     private void refreshBodyLabel(Session session) {
@@ -447,7 +466,8 @@ public final class CameraManager {
 
     private Mannequin spawnBody(Player player, Location origin) {
         return origin.getWorld().spawn(origin, Mannequin.class, body -> {
-            body.setProfile(ResolvableProfile.resolvableProfile(player.getPlayerProfile()));
+            var skin = room.shapeshifters().appearance(player.getUniqueId());
+            body.setProfile(skin == null ? ResolvableProfile.resolvableProfile(player.getPlayerProfile()) : skin.bodyProfile());
             body.setDescription(Component.empty());
             body.setCustomNameVisible(false);
             body.setImmovable(true);
@@ -460,7 +480,10 @@ public final class CameraManager {
             body.getPersistentDataContainer().set(Keys.CAMERA_BODY_ROOM, PersistentDataType.STRING, room.map().id());
             for (EquipmentSlot slot : BODY_EQUIPMENT) {
                 ItemStack item = player.getInventory().getItem(slot);
-                if (item != null && !SabotageManager.isMenuItem(item) && !Keys.isKillBone(item)) {
+                if (skin != null && slot == EquipmentSlot.HEAD) {
+                    body.getEquipment().setHelmet(skin.helmet());
+                } else if (item != null && !SabotageManager.isMenuItem(item) && !Keys.isKillBone(item)
+                        && !Keys.isShiftItem(item) && !(skin != null && item.getType().name().endsWith("_DYE"))) {
                     body.getEquipment().setItem(slot, item.clone(), true);
                 }
             }

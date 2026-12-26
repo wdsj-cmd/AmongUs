@@ -320,6 +320,7 @@ public final class SabotageManager {
             room.broadcastParticipants(messages.chat("sabotage.started." + facility.key(), "places", places(facility)));
             playEmergencyAlert();
             if (facility == Facility.COMMUNICATIONS) {
+                room.guardians().onCommunicationsDown();
                 room.cameraManager().onCommunicationsDown();
             }
             syncLights();
@@ -766,7 +767,8 @@ public final class SabotageManager {
         return room.state() == GameState.PLAYING && participant != null
                 && !participant.isDead() && !participant.isOffline() && !room.ventManager().isVenting(player)
                 && room.map().worldName().equals(player.getWorld().getName())
-                && (!impostorOnly || participant.role().faction() == Faction.IMPOSTOR);
+                && (!impostorOnly || participant.role().faction() == Faction.IMPOSTOR
+                    && !room.shapeshifters().locked(player.getUniqueId()));
     }
 
     private boolean living(UUID id) {

@@ -61,7 +61,8 @@ public final class VoteGui {
             if (candidate == null) {
                 continue;
             }
-            GuiHolder.putButton(inventory, entry.getKey(), candidateHead(candidate, manager.candidateColor(entry.getValue())));
+            GuiHolder.putButton(inventory, entry.getKey(), candidateHead(candidate, manager.candidateColor(entry.getValue()),
+                    messages.component("meeting.vote-item-lore")));
         }
 
         GuiHolder.putButton(inventory, SLOT_SKIP, ItemBuilder.of(Material.BARRIER)
@@ -76,10 +77,8 @@ public final class VoteGui {
         return inventory;
     }
 
-    /**
-     * 投票期间不显示任何人的实时票数；投出后立即锁定，不能改票。
-     */
-    private ItemStack candidateHead(Player candidate, Component color) {
+    /** 投票和守护选人共用同一套名字、帽色与头颅样式。 */
+    public static ItemStack candidateHead(Player candidate, Component color, Component action) {
         ItemStack head = new ItemStack(Material.PLAYER_HEAD);
         if (head.getItemMeta() instanceof SkullMeta meta) {
             try {
@@ -92,7 +91,7 @@ public final class VoteGui {
             if (!color.equals(Component.empty())) {
                 lore.add(Text.upright(color));
             }
-            lore.add(Text.upright(messages.component("meeting.vote-item-lore")));
+            lore.add(Text.upright(action));
             meta.lore(lore);
             head.setItemMeta(meta);
         }

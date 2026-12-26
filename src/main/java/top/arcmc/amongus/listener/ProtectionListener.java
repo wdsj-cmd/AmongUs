@@ -153,6 +153,7 @@ public final class ProtectionListener implements Listener {
         var container = item.getItemMeta().getPersistentDataContainer();
         return container.has(Keys.MEETING_BUTTON, PersistentDataType.BYTE)
                 || container.has(Keys.KILL_BONE, PersistentDataType.BYTE)
+                || container.has(Keys.SHAPESHIFT, PersistentDataType.BYTE)
                 || container.has(Keys.SABOTAGE_MENU, PersistentDataType.BYTE)
                 || container.has(Keys.TASK_ITEM, PersistentDataType.BYTE)
                 || container.has(Keys.VENT_PREV, PersistentDataType.BYTE)

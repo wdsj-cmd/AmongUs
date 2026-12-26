@@ -481,6 +481,7 @@ public final class MeetingManager {
             }
         }
         targetState.setDead(true);
+        room.guardians().assign(targetState);
         room.sabotage().onPlayerUnavailable(target);
         if (room.taskManager() != null) {
             room.taskManager().onPlayerDeath(targetState);
@@ -501,6 +502,7 @@ public final class MeetingManager {
                     PlayerWorldBorder.reset(target);
                 }
                 target.sendMessage(messages.chat("meeting.ejected-victim"));
+                room.guardians().remind(target, targetState);
             }));
             visibility.hideFrom(target, aliveViewers);
         }

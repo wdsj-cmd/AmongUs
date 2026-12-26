@@ -24,6 +24,10 @@ public interface Role {
 
     List<Component> description();
 
+    default boolean assignedOnDeath() {
+        return false;
+    }
+
     default boolean exposesKill() {
         return false;
     }

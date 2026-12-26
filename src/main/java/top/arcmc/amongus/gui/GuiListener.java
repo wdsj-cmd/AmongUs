@@ -13,6 +13,7 @@ import org.bukkit.event.inventory.InventoryDragEvent;
 import org.bukkit.inventory.InventoryHolder;
 import org.bukkit.inventory.InventoryView;
 import top.arcmc.amongus.game.MeetingManager;
+import top.arcmc.amongus.game.GuardianAngels;
 import top.arcmc.amongus.sabotage.SabotageMenu;
 
 /**
@@ -61,6 +62,16 @@ public final class GuiListener implements Listener {
             case MAIN_MENU -> mainMenu.handleClick(player, slot);
             case SETTINGS -> settingsGui.handleClick(player, slot, right, shift);
             case ROLE_SETTINGS -> roleSettingsGui.handleClick(player, holder, slot, click);
+            case SHAPESHIFTER -> {
+                if (primary && holder.payload() instanceof top.arcmc.amongus.game.Shapeshifters.Menu menu) {
+                    menu.click(player, slot);
+                }
+            }
+            case GUARDIAN -> {
+                if (primary && holder.payload() instanceof GuardianAngels.Menu menu) {
+                    menu.click(player, slot);
+                }
+            }
             case VOTE -> {
                 if (holder.payload() instanceof MeetingManager manager) {
                     manager.handleVoteClick(player, slot);

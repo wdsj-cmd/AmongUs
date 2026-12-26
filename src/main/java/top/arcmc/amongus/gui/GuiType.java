@@ -8,6 +8,8 @@ public enum GuiType {
     SETTINGS,
     ROLE_SETTINGS,
     VOTE,
+    GUARDIAN,
+    SHAPESHIFTER,
     TASK,
     SABOTAGE
 }
